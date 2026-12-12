@@ -1,0 +1,428 @@
+{
+  "name": "YouTube CTR A/B Thumbnail Concept & Auto-Image Generator (Gemini 16:9)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "YouTube A/B Thumbnail Generator",
+        "formDescription": "Enter a video title/topic (or leave blank to process PENDING_REVIEW videos from Google Sheets) to generate 2 contrasting 16:9 YouTube thumbnail concepts and AI images.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Video Title or Topic",
+              "fieldType": "string",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Overlay Text Idea (Max 4 words)",
+              "fieldType": "string",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Video ID (Optional)",
+              "fieldType": "string",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000001",
+      "name": "Thumbnail Form Trigger",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -1120,
+        160
+      ],
+      "webhookId": "yt-thumbnail-ab-form"
+    },
+    {
+      "parameters": {},
+      "id": "g01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// THUMBNAIL A/B GENERATOR CONFIGURATION\n// ============================================================================\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst GEMINI_API_KEY = 'YOUR_GEMINI_API_KEY'; // Free key from Google AI Studio\nconst DEFAULT_VIDEO_TITLE = 'How to Automate YouTube Growth with n8n Free';\nconst DEFAULT_OVERLAY_HINT = '100% FREE AI';\nconst DEFAULT_VIDEO_ID = 'MANUAL_TEST';\nconst GENERATE_IMAGES = true; // Set false for prompt-only mode (zero image quota used)\nconst OUTPUT_FOLDER = 'thumbnails'; // Relative to n8n working directory\n\nconst input = $input.first()?.json || {};\nconst videoTitle = String(input['Video Title or Topic'] || DEFAULT_VIDEO_TITLE).trim();\nconst overlayHint = String(input['Overlay Text Idea (Max 4 words)'] || DEFAULT_OVERLAY_HINT).trim();\nconst videoId = String(input['Video ID (Optional)'] || DEFAULT_VIDEO_ID).trim();\n\nreturn [\n  {\n    json: {\n      googleSheetId: GOOGLE_SHEET_ID,\n      geminiApiKey: GEMINI_API_KEY,\n      videoTitle,\n      overlayHint,\n      videoId,\n      generateImages: GENERATE_IMAGES,\n      outputFolder: OUTPUT_FOLDER,\n      createdAt: new Date().toISOString()\n    }\n  }\n];"
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000003",
+      "name": "Thumbnail Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -860,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Design 2 distinct, high-CTR 16:9 YouTube thumbnail concepts (Variant A and Variant B) for YouTube A/B testing.\n\n- Video Title: {{ $json.videoTitle }}\n- Overlay Text Hint: {{ $json.overlayHint }}\n\nRules for high CTR:\n- Keep mobile readability first (1 clear focal subject + bold contrast + max 4 words of text, or clean visual storytelling).\n- Variant A: Curiosity / Outcome contrast (Before vs After or bold emotional reaction + visual proof).\n- Variant B: Clean Minimalist / Problem-Solution focus (dramatic lighting, high-contrast color separation).\n- Must strictly comply with YouTube Community & Ad-Friendly guidelines (no misleading gore, shockbait, or fake UI).",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a YouTube Thumbnail & CTR Creative Director. Generate 2 visually distinct 16:9 image-generation prompts optimized for YouTube's Browse and Suggested feeds. Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000004",
+      "name": "Thumbnail Concept Strategist",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -580,
+        250
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.65
+        }
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000005",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        470
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"variantA_hookAngle\": \"Before vs After transformation with upward growth arrow\",\n  \"variantA_overlayText\": \"0 TO 1K SUBS\",\n  \"variantA_imagePrompt\": \"Ultra-crisp 16:9 YouTube thumbnail photography, dark studio background, glowing emerald green upward analytics graph on the right, clean minimal laptop workflow icon on left, dramatic rim lighting, high contrast, negative space on top left for bold text, photorealistic, 4k, no watermarks\",\n  \"variantB_hookAngle\": \"Urgent curiosity spotlight on key automation bottleneck\",\n  \"variantB_overlayText\": \"STOP DOING THIS\",\n  \"variantB_imagePrompt\": \"High-contrast 16:9 YouTube thumbnail visual, vibrant orange and deep navy blue complementary color grading, glowing red warning badge next to clean golden checkmark workflow diagram, sharp depth of field, bold commercial studio style, no watermarks\"\n}"
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000006",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -420,
+        470
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Thumbnail Config').first().json;\nconst out = $input.first().json.output || $input.first().json || {};\n\nconst variants = [\n  {\n    variant: 'A',\n    hookAngle: out.variantA_hookAngle || '',\n    overlayText: out.variantA_overlayText || cfg.overlayHint,\n    imagePrompt: out.variantA_imagePrompt || cfg.videoTitle\n  },\n  {\n    variant: 'B',\n    hookAngle: out.variantB_hookAngle || '',\n    overlayText: out.variantB_overlayText || cfg.overlayHint,\n    imagePrompt: out.variantB_imagePrompt || cfg.videoTitle\n  }\n];\n\nreturn variants.map((v) => ({\n  json: {\n    createdAt: cfg.createdAt,\n    videoId: cfg.videoId,\n    videoTitle: cfg.videoTitle,\n    variant: v.variant,\n    hookAngle: v.hookAngle,\n    overlayText: v.overlayText,\n    imagePrompt: `${v.imagePrompt}. Bold, super-legible YouTube thumbnail text overlay reading: \"${v.overlayText}\"`,\n    geminiApiKey: cfg.geminiApiKey,\n    generateImages: cfg.generateImages,\n    outputFolder: cfg.outputFolder\n  }\n}));"
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000007",
+      "name": "Split Variants A and B",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "g1a2b3c4-1111-4000-8000-000000000001",
+              "leftValue": "={{ $json.generateImages && $json.geminiApiKey !== 'YOUR_GEMINI_API_KEY' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000008",
+      "name": "Image Generation Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -40,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key={{ $json.geminiApiKey }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: $json.imagePrompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '16:9' } } }) }}",
+        "options": {}
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000009",
+      "name": "Generate 16:9 Thumbnail via Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        160
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const responses = $input.all();\nconst sources = $('Split Variants A and B').all();\nconst results = [];\n\nfor (let idx = 0; idx < responses.length; idx++) {\n  const src = sources[idx]?.json || {};\n  const res = responses[idx]?.json || {};\n  const parts = res.candidates?.[0]?.content?.parts || [];\n  const imgPart = parts.find((p) => p.inlineData && p.inlineData.data);\n\n  if (imgPart) {\n    const mimeType = imgPart.inlineData.mimeType || 'image/png';\n    const ext = mimeType.includes('jpeg') ? 'jpg' : 'png';\n    const safeId = String(src.videoId || 'video').replace(/[^a-zA-Z0-9_-]/g, '');\n    const fileName = `${src.outputFolder}/${safeId}-variant-${src.variant}-${Date.now()}.${ext}`;\n    results.push({\n      json: {\n        createdAt: src.createdAt,\n        videoId: src.videoId,\n        videoTitle: src.videoTitle,\n        variant: src.variant,\n        hookAngle: src.hookAngle,\n        overlayText: src.overlayText,\n        imagePrompt: src.imagePrompt,\n        imageStatus: 'GENERATED_BINARY',\n        savedFilePath: fileName\n      },\n      binary: {\n        data: {\n          data: imgPart.inlineData.data,\n          mimeType,\n          fileName: `${safeId}-variant-${src.variant}.${ext}`\n        }\n      }\n    });\n  } else {\n    results.push({\n      json: {\n        createdAt: src.createdAt,\n        videoId: src.videoId,\n        videoTitle: src.videoTitle,\n        variant: src.variant,\n        hookAngle: src.hookAngle,\n        overlayText: src.overlayText,\n        imagePrompt: src.imagePrompt,\n        imageStatus: 'PROMPT_ONLY_FALLBACK',\n        savedFilePath: ''\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000010",
+      "name": "Extract Binary Thumbnail Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.savedFilePath }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000011",
+      "name": "Save Thumbnail PNG to Disk",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        740,
+        160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => ({\n  json: {\n    createdAt: item.json.createdAt,\n    videoId: item.json.videoId,\n    videoTitle: item.json.videoTitle,\n    variant: item.json.variant,\n    hookAngle: item.json.hookAngle,\n    overlayText: item.json.overlayText,\n    imagePrompt: item.json.imagePrompt,\n    imageStatus: 'PROMPT_ONLY',\n    savedFilePath: ''\n  }\n}));"
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000012",
+      "name": "Format Prompt-Only Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Thumbnail Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Thumbnail_AB_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "createdAt": "={{ $json.createdAt }}",
+            "videoId": "={{ $json.videoId }}",
+            "videoTitle": "={{ $json.videoTitle }}",
+            "variant": "={{ $json.variant }}",
+            "hookAngle": "={{ $json.hookAngle }}",
+            "overlayText": "={{ $json.overlayText }}",
+            "imagePrompt": "={{ $json.imagePrompt }}",
+            "imageStatus": "={{ $json.imageStatus }}",
+            "savedFilePath": "={{ $json.savedFilePath }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "g01b2c3d-1111-4000-8000-000000000013",
+      "name": "Log A/B Thumbnails to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1000,
+        250
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Thumbnail Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "Thumbnail Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Thumbnail Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thumbnail Config": {
+      "main": [
+        [
+          {
+            "node": "Thumbnail Concept Strategist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Thumbnail Concept Strategist",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Thumbnail Concept Strategist",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Thumbnail Concept Strategist": {
+      "main": [
+        [
+          {
+            "node": "Split Variants A and B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Variants A and B": {
+      "main": [
+        [
+          {
+            "node": "Image Generation Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Generation Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Generate 16:9 Thumbnail via Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Prompt-Only Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate 16:9 Thumbnail via Gemini": {
+      "main": [
+        [
+          {
+            "node": "Extract Binary Thumbnail Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Binary Thumbnail Image": {
+      "main": [
+        [
+          {
+            "node": "Save Thumbnail PNG to Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Thumbnail PNG to Disk": {
+      "main": [
+        [
+          {
+            "node": "Log A/B Thumbnails to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Prompt-Only Record": {
+      "main": [
+        [
+          {
+            "node": "Log A/B Thumbnails to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000008",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

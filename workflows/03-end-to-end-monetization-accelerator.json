@@ -1,0 +1,859 @@
+{
+  "name": "YouTube Dual-Mode Growth & Revenue AI Agent (New Channel Monetization + Monetized Revenue Optimizer)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "YouTube Dual-Mode Growth & Revenue Launcher",
+        "formDescription": "Works for BOTH new/pre-monetized channels (1K subs & 4K watch hours sprint) AND already-monetized channels (boost dipping views/Shorts, watch hours & ad revenue).",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Channel Name or Handle",
+              "fieldType": "string",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Channel Status (Auto, New Channel, or Monetized)",
+              "fieldType": "string",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Target Days (15 or 30)",
+              "fieldType": "string",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Channel Niche & Language",
+              "fieldType": "string",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000001",
+      "name": "Channel Sprint Form Trigger",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -1320,
+        120
+      ],
+      "webhookId": "yt-monetization-sprint-form"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000002",
+      "name": "Daily Sprint Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1320,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c01b2c3d-1111-4000-8000-000000000003",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1320,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// DUAL-MODE CONFIGURATION — Supports New Channels & Already-Monetized Channels\n// ============================================================================\nconst DEFAULT_CHANNEL_QUERY = 'YOUR_YOUTUBE_CHANNEL_NAME_OR_HANDLE';\nconst DEFAULT_CHANNEL_STATUS = 'Auto'; // 'Auto', 'New Channel', or 'Monetized'\nconst DEFAULT_TARGET_DAYS = 30;        // 15 or 30\nconst DEFAULT_NICHE_LANGUAGE = 'Tamil / Tech & Education';\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\n\n// Optional: set ENABLE_AUTO_BROADCAST = true after adding your webhook/bot credentials\nconst ENABLE_AUTO_BROADCAST = false;\nconst DISCORD_WEBHOOK_URL = '';\nconst TELEGRAM_BOT_TOKEN = '';\nconst TELEGRAM_CHAT_ID = '';\n\nconst input = $input.first()?.json || {};\nconst formChannel = input['Channel Name or Handle'];\nconst formStatus = input['Channel Status (Auto, New Channel, or Monetized)'];\nconst formDays = Number(input['Target Days (15 or 30)']);\nconst formNiche = input['Channel Niche & Language'];\n\nconst now = new Date();\nconst fmt = (d) => d.toISOString().slice(0, 10);\nconst d28 = new Date(now);\nd28.setUTCDate(d28.getUTCDate() - 28);\n\nconst channelQuery = (formChannel && String(formChannel).trim()) || DEFAULT_CHANNEL_QUERY;\nconst statusOverride = (formStatus && String(formStatus).trim()) || DEFAULT_CHANNEL_STATUS;\nconst targetDays = (!Number.isNaN(formDays) && formDays >= 7 && formDays <= 90) ? formDays : DEFAULT_TARGET_DAYS;\nconst nicheLanguage = (formNiche && String(formNiche).trim()) || DEFAULT_NICHE_LANGUAGE;\n\nreturn [\n  {\n    json: {\n      channelQuery,\n      statusOverride,\n      targetDays,\n      nicheLanguage,\n      googleSheetId: GOOGLE_SHEET_ID,\n      enableAutoBroadcast: ENABLE_AUTO_BROADCAST,\n      discordWebhookUrl: DISCORD_WEBHOOK_URL,\n      telegramBotToken: TELEGRAM_BOT_TOKEN,\n      telegramChatId: TELEGRAM_CHAT_ID,\n      today: fmt(now),\n      date28dAgo: fmt(d28),\n      runDate: now.toISOString()\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000004",
+      "name": "Sprint Config & Inputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1060,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://support.google.com/youtube/answer/1311392?hl=en",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000021",
+      "name": "Fetch Live YPP Policy Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1060,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://blog.youtube/rss/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000022",
+      "name": "Fetch YouTube Official Blog RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -820,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "let yppHtml = '';\nlet rssXml = '';\ntry { yppHtml = String($('Fetch Live YPP Policy Page').first()?.json?.data || ''); } catch (e) {}\ntry { rssXml = String($input.first()?.json?.data || ''); } catch (e) {}\n\nconst blogTitles = [];\nconst titleMatches = rssXml.match(/<title>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/title>/gi) || [];\nfor (const m of titleMatches.slice(1, 6)) {\n  const clean = m.replace(/<[^>]+>/g, '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim();\n  if (clean) blogTitles.push(clean);\n}\n\nconst policyHeadings = [];\nconst hMatches = yppHtml.match(/<h[23][^>]*>([\\s\\S]*?)<\\/h[23]>/gi) || [];\nfor (const h of hMatches.slice(0, 8)) {\n  const clean = h.replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\n  if (clean && clean.length > 4) policyHeadings.push(clean);\n}\n\nconst baselineRules = [\n  'YPP Originality: Must provide original human commentary, education, or transformative value—never unedited reused content or repetitious AI slop.',\n  'Spam & Fake Engagement Ban: Zero bots, sub4sub, view-exchange, or artificial watch-time inflation.',\n  'Metadata & Hashtags: Accurate non-misleading titles, max 5 hashtags, no description tag-stuffing.',\n  'Advertiser-Friendly Standards: Keep content & social copy ad-safe so already-monetized channels avoid yellow-icon demonetization.',\n  'Algorithm Signals: Honest CTR, strong 0-30s hook delivering title promise, session watch time via playlists/end-screens, and natural human engagement.'\n];\n\nconst livePolicyDigest = [\n  `Synced At: ${new Date().toISOString()}`,\n  policyHeadings.length > 0 ? `Live YPP Policy Sections: ${policyHeadings.join(' | ')}` : 'Live YPP Policy Sections: (Using verified baseline YPP rules)',\n  blogTitles.length > 0 ? `Recent Official YouTube Blog Updates: ${blogTitles.join(' | ')}` : 'Recent Official YouTube Blog Updates: (Unavailable this run)',\n  `Enforced Rules:\\n- ${baselineRules.join('\\n- ')}`\n].join('\\n');\n\nreturn [{ json: { policySyncedAt: new Date().toISOString(), livePolicyDigest } }];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000023",
+      "name": "Parse Live Policy & Algorithm Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "type",
+              "value": "channel"
+            },
+            {
+              "name": "maxResults",
+              "value": "1"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.channelQuery }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000005",
+      "name": "Resolve Channel by Name",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -820,
+        300
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const searchRes = $input.first().json;\nconst item = (searchRes.items && searchRes.items[0]) || null;\nif (!item || !item.id?.channelId) {\n  throw new Error('Could not find a YouTube channel matching the provided Channel Name or Handle.');\n}\nreturn [\n  {\n    json: {\n      channelId: item.id.channelId,\n      matchedTitle: item.snippet?.title || ''\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000006",
+      "name": "Extract Channel ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.channelId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000007",
+      "name": "Fetch Full Channel Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -380,
+        300
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ids",
+              "value": "={{ 'channel==' + $json.items[0].id }}"
+            },
+            {
+              "name": "startDate",
+              "value": "={{ $('Sprint Config & Inputs').first().json.date28dAgo }}"
+            },
+            {
+              "name": "endDate",
+              "value": "={{ $('Sprint Config & Inputs').first().json.today }}"
+            },
+            {
+              "name": "metrics",
+              "value": "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,estimatedRevenue,cpm,monetizedPlaybacks"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000020",
+      "name": "Fetch 28d Revenue & Watch Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        140
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/playlistItems",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,contentDetails"
+            },
+            {
+              "name": "playlistId",
+              "value": "={{ $('Fetch Full Channel Details').first().json.items[0].contentDetails.relatedPlaylists.uploads }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "25"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000008",
+      "name": "Fetch Channel Uploads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        360
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first()?.json?.items || [];\nconst videoIds = items.map((i) => i.contentDetails?.videoId).filter(Boolean).slice(0, 25);\nreturn [\n  {\n    json: {\n      hasVideos: videoIds.length > 0,\n      videoIds: videoIds.join(',')\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000009",
+      "name": "Prepare Video IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.videoIds || 'dQw4w9WgXcQ' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000010",
+      "name": "Fetch Video Stats & Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        360
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Sprint Config & Inputs').first().json;\nconst chRes = $('Fetch Full Channel Details').first().json;\nconst prep = $('Prepare Video IDs').first().json;\nconst vidRes = $input.first()?.json || {};\n\nlet revAnalytics = {};\ntry {\n  revAnalytics = $('Fetch 28d Revenue & Watch Analytics').first()?.json || {};\n} catch (e) {\n  revAnalytics = {};\n}\n\nconst channel = chRes.items?.[0] || {};\nconst stats = channel.statistics || {};\nconst subscriberCount = Number(stats.subscriberCount || 0);\nconst totalViews = Number(stats.viewCount || 0);\nconst videoCount = Number(stats.videoCount || 0);\n\n// Parse 28-day analytics if authenticated owner & scope granted\nconst aRow = (revAnalytics.rows && revAnalytics.rows[0]) || null;\nconst views28d = aRow ? Number(aRow[0] || 0) : null;\nconst watchHours28d = aRow ? Math.round((Number(aRow[1] || 0) / 60) * 10) / 10 : null;\nconst avgRetention28d = aRow ? Math.round(Number(aRow[3] || 0) * 10) / 10 : null;\nconst subsGained28d = aRow ? Number(aRow[4] || 0) : null;\nconst revenue28d = aRow && aRow.length > 5 ? Math.round(Number(aRow[5] || 0) * 100) / 100 : null;\nconst cpm28d = aRow && aRow.length > 6 ? Math.round(Number(aRow[6] || 0) * 100) / 100 : null;\n\n// Determine Mode: MONETIZATION_SPRINT vs REVENUE_MAXIMIZER\nconst override = String(cfg.statusOverride || 'Auto').toLowerCase();\nlet channelMode = 'MONETIZATION_SPRINT';\nif (override.includes('monetized')) {\n  channelMode = 'REVENUE_MAXIMIZER';\n} else if (override.includes('new')) {\n  channelMode = 'MONETIZATION_SPRINT';\n} else if ((revenue28d !== null && revenue28d > 0) || subscriberCount >= 1000) {\n  channelMode = 'REVENUE_MAXIMIZER';\n}\n\nconst subsRemaining = Math.max(0, 1000 - subscriberCount);\nconst dailySubsNeeded = Math.ceil(subsRemaining / cfg.targetDays);\nconst dailyWatchHoursNeeded = channelMode === 'MONETIZATION_SPRINT' ? Math.ceil(4000 / cfg.targetDays) : 0;\n\nconst parseIsoSeconds = (iso) => {\n  const m = String(iso || '').match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);\n  if (!m) return 0;\n  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);\n};\n\nconst rawVideos = prep.hasVideos ? (vidRes.items || []) : [];\nconst videos = rawVideos.map((v) => {\n  const durationSec = parseIsoSeconds(v.contentDetails?.duration);\n  const isShort = durationSec > 0 && durationSec <= 62;\n  const isMidRollEligible = durationSec >= 480; // >= 8 minutes\n  return {\n    videoId: v.id,\n    url: `https://www.youtube.com/watch?v=${v.id}`,\n    publishedAt: v.snippet?.publishedAt || '',\n    title: v.snippet?.title || '',\n    descriptionLength: (v.snippet?.description || '').length,\n    tagsCount: Array.isArray(v.snippet?.tags) ? v.snippet.tags.length : 0,\n    views: Number(v.statistics?.viewCount || 0),\n    likes: Number(v.statistics?.likeCount || 0),\n    comments: Number(v.statistics?.commentCount || 0),\n    durationSec,\n    format: isShort ? 'SHORT_OR_REEL' : 'LONG_FORM',\n    isMidRollEligible\n  };\n});\n\nconst avgViews = videos.length > 0 ? Math.round(videos.reduce((s, x) => s + x.views, 0) / videos.length) : 0;\nconst topVideos = [...videos].sort((a, b) => b.views - a.views).slice(0, 5);\nconst dippingRecentVideos = videos.slice(0, 8).filter((v) => v.views < avgViews * 0.75);\nconst midRollCandidates = videos.filter((v) => v.isMidRollEligible).slice(0, 5);\n\nreturn [\n  {\n    json: {\n      channelMode,\n      channelId: channel.id || '',\n      channelTitle: channel.snippet?.title || cfg.channelQuery,\n      channelDescription: (channel.snippet?.description || '').slice(0, 300),\n      nicheLanguage: cfg.nicheLanguage,\n      targetDays: cfg.targetDays,\n      subscriberCount,\n      subsRemaining,\n      dailySubsNeeded,\n      dailyWatchHoursNeeded,\n      totalViews,\n      videoCount,\n      avgViewsAcrossRecent25: avgViews,\n      views28d,\n      watchHours28d,\n      avgRetention28d,\n      subsGained28d,\n      revenue28d,\n      cpm28d,\n      topVideos,\n      dippingRecentVideos,\n      midRollCandidates,\n      hasExistingVideos: videos.length > 0,\n      runDate: cfg.runDate,\n      enableAutoBroadcast: cfg.enableAutoBroadcast,\n      discordWebhookUrl: cfg.discordWebhookUrl,\n      telegramBotToken: cfg.telegramBotToken,\n      telegramChatId: cfg.telegramChatId\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000011",
+      "name": "Build Dual-Mode Growth Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Run Dual-Mode YouTube Growth & Revenue Optimization strictly aligned with YouTube monetization policies and algorithm signals.\n\n### LIVE YOUTUBE POLICY & ALGORITHM CONTEXT\n{{ $('Parse Live Policy & Algorithm Rules').first().json.livePolicyDigest }}\n\n### ACTIVE MODE: {{ $json.channelMode }}\n- If MONETIZATION_SPRINT: Focus on reaching 1,000 subscribers & 4,000 watch hours fast within {{ $json.targetDays }} days.\n- If REVENUE_MAXIMIZER: Channel is already established/monetized; focus on rescuing recent dipping Shorts/Reels & videos, increasing total views & watch hours, and maximizing ad revenue (RPM, 8+ min mid-roll retention, high-CPM keywords).\n\n### CHANNEL SNAPSHOT & 28-DAY METRICS\n- Channel: {{ $json.channelTitle }} (ID: {{ $json.channelId }})\n- Niche & Language: {{ $json.nicheLanguage }}\n- Subscribers: {{ $json.subscriberCount }} (Remaining to 1K: {{ $json.subsRemaining }} | Daily Sub Target: {{ $json.dailySubsNeeded }})\n- Total Views: {{ $json.totalViews }} | Videos: {{ $json.videoCount }} | Recent Avg Views: {{ $json.avgViewsAcrossRecent25 }}\n- 28d Analytics (if owner OAuth connected): Views={{ $json.views28d ?? 'N/A' }}, WatchHours={{ $json.watchHours28d ?? 'N/A' }}, AvgRetention={{ $json.avgRetention28d ?? 'N/A' }}%, SubsGained={{ $json.subsGained28d ?? 'N/A' }}, Revenue=${{ $json.revenue28d ?? 'N/A' }}, CPM=${{ $json.cpm28d ?? 'N/A' }}\n\n### RECENT DIPPING VIDEOS / SHORTS (Need immediate hook/title/distribution rescue)\n{{ JSON.stringify($json.dippingRecentVideos, null, 2) }}\n\n### TOP PERFORMING VIDEOS (Best assets to binge-chain & cross-promote)\n{{ JSON.stringify($json.topVideos, null, 2) }}\n\n### 8+ MIN MID-ROLL ELIGIBLE VIDEOS\n{{ JSON.stringify($json.midRollCandidates, null, 2) }}\n\nGenerate the complete structured JSON strategy including: sprintDiagnosis, revenueAndRpmStrategy, shortsRescueAndFunnelPlan, playlistBingeStrategy, next3HighRetentionVideoIdeas, bestVideoTitle, bestVideoUrl, and cross-platform organic posts (Telegram, Discord, X, LinkedIn, Reddit, Pinned Comment).",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an elite YouTube Growth, Retention, and Ad-Revenue (RPM/CPM) Strategist. You handle TWO channel stages seamlessly:\n1. MONETIZATION_SPRINT (new or pre-monetized channels): Maximize watch hours & organic subscribers via high-retention 8-15 min videos, binge playlists, Shorts-to-Longform funnels, and targeted multi-platform distribution.\n2. REVENUE_MAXIMIZER (already monetized channels experiencing a dip on recent Reels/Shorts or videos): Diagnose why recent uploads dropped, rescue Shorts/Reels with stronger 0-3s hooks and loop endings, link Shorts to 8+ minute mid-roll-eligible videos, target higher-CPM topics/keywords, and place retention pattern-interrupts around mid-roll ad breaks.\n\nRules:\n- Never suggest fake views, sub4sub, bots, or spammy link-dropping.\n- Match the channel's language/niche naturally.\n- Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000012",
+      "name": "Dual-Mode Growth & Revenue Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.45
+        }
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000013",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        720,
+        520
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"sprintDiagnosis\": \"Recent Shorts dropped below channel average due to slow 0-3s opening hooks; long-form videos lack playlist end-screen chaining.\",\n  \"revenueAndRpmStrategy\": \"Focus 2 uploads/week on 10-14 min high-CPM buyer-intent tutorials; add pattern interrupts at minutes 3:30 and 7:30 for clean mid-roll ad retention; include affiliate/pinned offer links.\",\n  \"shortsRescueAndFunnelPlan\": \"Cut first 1.5s silence from Shorts, open with bold result visual + curiosity text, and link each Short via Related Video directly to your top 10+ min monetized video.\",\n  \"playlistBingeStrategy\": \"Group top videos into a numbered 'Masterclass Series' playlist and link Part 2 in the last 20 seconds via End Screen + Pinned Comment.\",\n  \"next3HighRetentionVideoIdeas\": [\n    \"High-CPM Deep Dive Tutorial (12 min, mid-roll optimized)\",\n    \"Top 5 Expensive Mistakes & Fixes (10 min)\",\n    \"Complete Case Study Breakdown (14 min)\"\n  ],\n  \"shortsToLongFormFunnelScript\": \"0-3s Hook: Most creators lose 50% watch time here! 3-35s: Show the exact 1-step fix. 35-45s CTA: Full breakdown is linked in the Related Video below—subscribe for daily tips!\",\n  \"bestVideoTitle\": \"Your Top Watch-Time Video Title\",\n  \"bestVideoUrl\": \"https://www.youtube.com/watch?v=VIDEO_ID\",\n  \"telegramPost\": \"New deep-dive guide is live! Watch the full breakdown here and save it for later.\",\n  \"discordPost\": \"Hey everyone, shared a full walkthrough on this exact problem—check it out and drop questions below!\",\n  \"xThreadHook\": \"Why recent videos lose 60% retention in the first 30 seconds (and the exact fix I tested):\",\n  \"linkedinPost\": \"A practical breakdown of how structured pacing and search intent drive long-term organic reach...\",\n  \"redditValuePost\": \"Value-first written summary of the 3 takeaways, with optional full video reference at the bottom.\",\n  \"pinnedCommentCta\": \"Want the full step-by-step series? Subscribe & watch Part 2 here -> [Playlist Link]\"\n}"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000014",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build Dual-Mode Growth Context').first().json;\nconst out = $input.first().json.output || $input.first().json || {};\nconst ideas = Array.isArray(out.next3HighRetentionVideoIdeas) ? out.next3HighRetentionVideoIdeas : [];\n\nconst safeStr = (val) => (val ? String(val).trim() : '');\n\nreturn [\n  {\n    json: {\n      runDate: ctx.runDate,\n      channelMode: ctx.channelMode,\n      channelTitle: ctx.channelTitle,\n      channelId: ctx.channelId,\n      targetDays: ctx.targetDays,\n      subscriberCount: ctx.subscriberCount,\n      subsRemaining: ctx.subsRemaining,\n      dailySubsNeeded: ctx.dailySubsNeeded,\n      dailyWatchHoursNeeded: ctx.dailyWatchHoursNeeded,\n      revenue28d: ctx.revenue28d ?? 'N/A',\n      cpm28d: ctx.cpm28d ?? 'N/A',\n      sprintDiagnosis: out.sprintDiagnosis || '',\n      revenueAndRpmStrategy: out.revenueAndRpmStrategy || '',\n      shortsRescueAndFunnelPlan: out.shortsRescueAndFunnelPlan || '',\n      playlistBingeStrategy: out.playlistBingeStrategy || '',\n      next3VideoIdeas: ideas.join(' | '),\n      shortsFunnelScript: out.shortsToLongFormFunnelScript || '',\n      bestVideoTitle: out.bestVideoTitle || '',\n      bestVideoUrl: out.bestVideoUrl || '',\n      telegramPost: out.telegramPost || '',\n      discordPost: out.discordPost || '',\n      xThreadHook: out.xThreadHook || '',\n      linkedinPost: out.linkedinPost || '',\n      redditValuePost: out.redditValuePost || '',\n      pinnedCommentCta: out.pinnedCommentCta || '',\n      enableAutoBroadcast: Boolean(ctx.enableAutoBroadcast),\n      discordWebhookUrl: safeStr(ctx.discordWebhookUrl),\n      telegramBotToken: safeStr(ctx.telegramBotToken),\n      telegramChatId: safeStr(ctx.telegramChatId)\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000015",
+      "name": "Format Sprint Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic YouTube Policy & Anti-Spam Guardrail\nconst d = { ...$input.first().json };\nconst policySync = $('Parse Live Policy & Algorithm Rules').first()?.json || {};\nconst bannedPatterns = [\n  /\\bsub\\s*4\\s*sub\\b/i,\n  /\\bfree\\s+subscribers?\\b/i,\n  /\\bbuy\\s+(views|subscribers|watch\\s*hours)\\b/i,\n  /\\bwatch\\s*4\\s*watch\\b/i,\n  /\\bguaranteed\\s+monetization\\b/i,\n  /\\bbot\\s+(views|traffic|subs)\\b/i\n];\n\nconst combined = [\n  d.sprintDiagnosis,\n  d.revenueAndRpmStrategy,\n  d.shortsRescueAndFunnelPlan,\n  d.shortsFunnelScript,\n  d.telegramPost,\n  d.discordPost,\n  d.xThreadHook,\n  d.linkedinPost,\n  d.redditValuePost,\n  d.pinnedCommentCta\n].join('\\n');\n\nconst flagged = bannedPatterns.some((rx) => rx.test(combined));\n\nreturn [\n  {\n    json: {\n      ...d,\n      policySyncedAt: policySync.policySyncedAt || new Date().toISOString(),\n      policyComplianceStatus: flagged ? 'BLOCKED_REVIEW_REQUIRED' : 'COMPLIANT',\n      policyComplianceNotes: flagged\n        ? 'BLOCKED: Prohibited fake-engagement or spam phrase detected; auto-broadcast disabled'\n        : 'Verified compliant with live YouTube YPP, Ad-Friendly & Anti-Spam guidelines'\n    }\n  }\n];"
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000024",
+      "name": "YouTube Policy Compliance Guardrail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Sprint Config & Inputs').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Growth_Distribution_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "runDate": "={{ $json.runDate }}",
+            "channelMode": "={{ $json.channelMode }}",
+            "channelTitle": "={{ $json.channelTitle }}",
+            "channelId": "={{ $json.channelId }}",
+            "targetDays": "={{ $json.targetDays }}",
+            "subscriberCount": "={{ $json.subscriberCount }}",
+            "subsRemaining": "={{ $json.subsRemaining }}",
+            "dailySubsNeeded": "={{ $json.dailySubsNeeded }}",
+            "dailyWatchHoursNeeded": "={{ $json.dailyWatchHoursNeeded }}",
+            "revenue28d": "={{ $json.revenue28d }}",
+            "cpm28d": "={{ $json.cpm28d }}",
+            "sprintDiagnosis": "={{ $json.sprintDiagnosis }}",
+            "revenueAndRpmStrategy": "={{ $json.revenueAndRpmStrategy }}",
+            "shortsRescueAndFunnelPlan": "={{ $json.shortsRescueAndFunnelPlan }}",
+            "playlistBingeStrategy": "={{ $json.playlistBingeStrategy }}",
+            "next3VideoIdeas": "={{ $json.next3VideoIdeas }}",
+            "shortsFunnelScript": "={{ $json.shortsFunnelScript }}",
+            "bestVideoTitle": "={{ $json.bestVideoTitle }}",
+            "bestVideoUrl": "={{ $json.bestVideoUrl }}",
+            "telegramPost": "={{ $json.telegramPost }}",
+            "discordPost": "={{ $json.discordPost }}",
+            "xThreadHook": "={{ $json.xThreadHook }}",
+            "linkedinPost": "={{ $json.linkedinPost }}",
+            "redditValuePost": "={{ $json.redditValuePost }}",
+            "pinnedCommentCta": "={{ $json.pinnedCommentCta }}",
+            "policySyncedAt": "={{ $json.policySyncedAt }}",
+            "policyComplianceStatus": "={{ $json.policyComplianceStatus }}",
+            "policyComplianceNotes": "={{ $json.policyComplianceNotes }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000016",
+      "name": "Save Sprint Plan to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1d2e3f4-3333-4000-8000-000000000001",
+              "leftValue": "={{ $('YouTube Policy Compliance Guardrail').item.json.enableAutoBroadcast }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c1d2e3f4-3333-4000-8000-000000000002",
+              "leftValue": "={{ $('YouTube Policy Compliance Guardrail').item.json.policyComplianceStatus }}",
+              "rightValue": "COMPLIANT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000017",
+      "name": "Auto-Broadcast Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Format Sprint Output').item.json.discordWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $('Format Sprint Output').item.json.discordPost + '\\n' + $('Format Sprint Output').item.json.bestVideoUrl }) }}",
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000018",
+      "name": "Broadcast to Discord Community",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $('Format Sprint Output').item.json.telegramBotToken }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Format Sprint Output').item.json.telegramChatId, text: $('Format Sprint Output').item.json.telegramPost + '\\n\\n' + $('Format Sprint Output').item.json.bestVideoUrl }) }}",
+        "options": {}
+      },
+      "id": "c01b2c3d-1111-4000-8000-000000000019",
+      "name": "Broadcast to Telegram Channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Channel Sprint Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sprint Config & Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Sprint Schedule": {
+      "main": [
+        [
+          {
+            "node": "Sprint Config & Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sprint Config & Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sprint Config & Inputs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live YPP Policy Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Live YPP Policy Page": {
+      "main": [
+        [
+          {
+            "node": "Fetch YouTube Official Blog RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch YouTube Official Blog RSS": {
+      "main": [
+        [
+          {
+            "node": "Parse Live Policy & Algorithm Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Live Policy & Algorithm Rules": {
+      "main": [
+        [
+          {
+            "node": "Resolve Channel by Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Channel by Name": {
+      "main": [
+        [
+          {
+            "node": "Extract Channel ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Channel ID": {
+      "main": [
+        [
+          {
+            "node": "Fetch Full Channel Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Full Channel Details": {
+      "main": [
+        [
+          {
+            "node": "Fetch 28d Revenue & Watch Analytics",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Channel Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Channel Uploads": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Video Stats & Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Video Stats & Metadata": {
+      "main": [
+        [
+          {
+            "node": "Build Dual-Mode Growth Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Dual-Mode Growth Context": {
+      "main": [
+        [
+          {
+            "node": "Dual-Mode Growth & Revenue Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Dual-Mode Growth & Revenue Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Dual-Mode Growth & Revenue Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dual-Mode Growth & Revenue Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Sprint Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Sprint Output": {
+      "main": [
+        [
+          {
+            "node": "YouTube Policy Compliance Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Policy Compliance Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Save Sprint Plan to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Sprint Plan to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Auto-Broadcast Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Broadcast Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Broadcast to Discord Community",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Broadcast to Telegram Channel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000004",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

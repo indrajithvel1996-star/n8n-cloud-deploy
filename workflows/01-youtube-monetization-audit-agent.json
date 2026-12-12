@@ -1,0 +1,928 @@
+{
+  "name": "YouTube Monetization Audit & SEO Optimizer (Gemini AI Agent)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000001",
+      "name": "Weekly Audit Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1120,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// WORKFLOW CONFIGURATION — Edit these values once before running\n// ============================================================================\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst MAX_VIDEOS_TO_AUDIT = 5;       // Top N opportunity videos sent to Gemini\nconst RECENT_UPLOADS_LIMIT = 20;     // How many recent uploads to scan\nconst AUTO_APPLY_SEO = false;        // Keep false to review in Google Sheets first\nconst CHANNEL_NICHE_HINT = 'General / Tech / Education'; // Helps Gemini tailor hooks & SEO\n\nconst now = new Date();\nconst fmt = (d) => d.toISOString().slice(0, 10);\n\nconst d28 = new Date(now);\nd28.setUTCDate(d28.getUTCDate() - 28);\n\nconst d365 = new Date(now);\nd365.setUTCDate(d365.getUTCDate() - 365);\n\nreturn [\n  {\n    json: {\n      googleSheetId: GOOGLE_SHEET_ID,\n      maxVideosToAudit: MAX_VIDEOS_TO_AUDIT,\n      recentUploadsLimit: RECENT_UPLOADS_LIMIT,\n      autoApplySeo: AUTO_APPLY_SEO,\n      channelNicheHint: CHANNEL_NICHE_HINT,\n      today: fmt(now),\n      date28dAgo: fmt(d28),\n      date365dAgo: fmt(d365)\n    }\n  }\n];"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000003",
+      "name": "Workflow Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -860,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://support.google.com/youtube/answer/1311392?hl=en",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000020",
+      "name": "Fetch Live YPP Policy Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -620,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://blog.youtube/rss/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000021",
+      "name": "Fetch YouTube Official Blog RSS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -380,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "let yppHtml = '';\nlet rssXml = '';\ntry { yppHtml = String($('Fetch Live YPP Policy Page').first()?.json?.data || ''); } catch (e) {}\ntry { rssXml = String($input.first()?.json?.data || ''); } catch (e) {}\n\n// Extract recent official YouTube Blog announcement titles\nconst blogTitles = [];\nconst titleMatches = rssXml.match(/<title>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/title>/gi) || [];\nfor (const m of titleMatches.slice(1, 6)) {\n  const clean = m.replace(/<[^>]+>/g, '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').trim();\n  if (clean) blogTitles.push(clean);\n}\n\n// Extract key headings from official YPP Monetization Policy page\nconst policyHeadings = [];\nconst hMatches = yppHtml.match(/<h[23][^>]*>([\\s\\S]*?)<\\/h[23]>/gi) || [];\nfor (const h of hMatches.slice(0, 8)) {\n  const clean = h.replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\n  if (clean && clean.length > 4) policyHeadings.push(clean);\n}\n\nconst baselineRules = [\n  'YPP Originality: Must feature original human commentary, education, or transformative editing—no unedited reused clips or mass-produced repetitious AI templates.',\n  'Metadata & Spam Policy: Accurate titles matching video content (no misleading clickbait), max 5 hashtags in description, no tag-stuffing in description, max 480 chars across tags.',\n  'Fake Engagement Ban: Zero bots, sub4sub, view-exchange, or artificial watch-time manipulation.',\n  'Advertiser-Friendly Content: Keep titles/descriptions free of profanity, shockbait, or sensitive-event exploitation.',\n  'Algorithm Alignment: Optimize honest CTR, 0-30s hook delivering title promise, session watch time via playlists/end-screens, and natural subscriber conversion.'\n];\n\nconst livePolicyDigest = [\n  `Synced At: ${new Date().toISOString()}`,\n  policyHeadings.length > 0 ? `Live YPP Policy Sections: ${policyHeadings.join(' | ')}` : 'Live YPP Policy Sections: (Using verified baseline YPP rules)',\n  blogTitles.length > 0 ? `Recent Official YouTube Blog Updates: ${blogTitles.join(' | ')}` : 'Recent Official YouTube Blog Updates: (Unavailable this run)',\n  `Enforced Rules:\\n- ${baselineRules.join('\\n- ')}`\n].join('\\n');\n\nreturn [{ json: { policySyncedAt: new Date().toISOString(), livePolicyDigest } }];"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000022",
+      "name": "Parse Live Policy & Algorithm Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -140,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "mine",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000004",
+      "name": "Fetch Channel Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -620,
+        280
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ids",
+              "value": "channel==MINE"
+            },
+            {
+              "name": "startDate",
+              "value": "={{ $('Workflow Config').first().json.date365dAgo }}"
+            },
+            {
+              "name": "endDate",
+              "value": "={{ $('Workflow Config').first().json.today }}"
+            },
+            {
+              "name": "metrics",
+              "value": "views,estimatedMinutesWatched,subscribersGained,subscribersLost"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000005",
+      "name": "Fetch 365d Monetization Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -380,
+        280
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const channelRes = $('Fetch Channel Details').first().json;\nconst analyticsRes = $input.first().json;\nconst cfg = $('Workflow Config').first().json;\n\nconst channel = (channelRes.items && channelRes.items[0]) || null;\nif (!channel) {\n  throw new Error('No YouTube channel found for the authenticated Google account.');\n}\n\nconst stats = channel.statistics || {};\nconst subscriberCount = Number(stats.subscriberCount || 0);\nconst totalViews = Number(stats.viewCount || 0);\nconst videoCount = Number(stats.videoCount || 0);\nconst uploadsPlaylistId = channel.contentDetails?.relatedPlaylists?.uploads || '';\n\nconst row = (analyticsRes.rows && analyticsRes.rows[0]) || [0, 0, 0, 0];\nconst views365d = Number(row[0] || 0);\nconst minutesWatched365d = Number(row[1] || 0);\nconst subsGained365d = Number(row[2] || 0);\nconst subsLost365d = Number(row[3] || 0);\nconst netSubs365d = subsGained365d - subsLost365d;\nconst watchHours365d = Math.round((minutesWatched365d / 60) * 10) / 10;\n\nconst SUB_GOAL = 1000;\nconst WATCH_HOURS_GOAL = 4000;\n\nconst subsRemaining = Math.max(0, SUB_GOAL - subscriberCount);\nconst watchHoursRemaining = Math.max(0, Math.round((WATCH_HOURS_GOAL - watchHours365d) * 10) / 10);\n\nconst subProgressPct = Math.min(100, Math.round((subscriberCount / SUB_GOAL) * 1000) / 10);\nconst watchHoursProgressPct = Math.min(100, Math.round((watchHours365d / WATCH_HOURS_GOAL) * 1000) / 10);\n\nconst avgDailyWatchHours = watchHours365d / 365;\nconst avgDailyNetSubs = netSubs365d / 365;\n\nconst daysForSubs = subsRemaining === 0 ? 0 : (avgDailyNetSubs > 0 ? Math.ceil(subsRemaining / avgDailyNetSubs) : null);\nconst daysForHours = watchHoursRemaining === 0 ? 0 : (avgDailyWatchHours > 0 ? Math.ceil(watchHoursRemaining / avgDailyWatchHours) : null);\n\nlet estimatedDaysToYPP = 'Already eligible or pace needed';\nif (subsRemaining === 0 && watchHoursRemaining === 0) {\n  estimatedDaysToYPP = '0 (YPP 1K/4K Eligible!)';\n} else if (daysForSubs !== null && daysForHours !== null) {\n  estimatedDaysToYPP = String(Math.max(daysForSubs, daysForHours));\n} else {\n  estimatedDaysToYPP = 'Insufficient positive growth pace';\n}\n\nreturn [\n  {\n    json: {\n      date: cfg.today,\n      channelId: channel.id,\n      channelTitle: channel.snippet?.title || 'Unknown Channel',\n      uploadsPlaylistId,\n      subscriberCount,\n      subsRemaining,\n      subProgressPct,\n      totalViews,\n      videoCount,\n      views365d,\n      watchHours365d,\n      watchHoursRemaining,\n      watchHoursProgressPct,\n      subsGained365d,\n      subsLost365d,\n      netSubs365d,\n      estimatedDaysToYPP\n    }\n  }\n];"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000006",
+      "name": "Compute Monetization Progress",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -140,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Monetization_Tracker",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date }}",
+            "channelTitle": "={{ $json.channelTitle }}",
+            "subscriberCount": "={{ $json.subscriberCount }}",
+            "subsRemaining": "={{ $json.subsRemaining }}",
+            "subProgressPct": "={{ $json.subProgressPct }}",
+            "watchHours365d": "={{ $json.watchHours365d }}",
+            "watchHoursRemaining": "={{ $json.watchHoursRemaining }}",
+            "watchHoursProgressPct": "={{ $json.watchHoursProgressPct }}",
+            "views365d": "={{ $json.views365d }}",
+            "netSubs365d": "={{ $json.netSubs365d }}",
+            "estimatedDaysToYPP": "={{ $json.estimatedDaysToYPP }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000007",
+      "name": "Log Monetization Snapshot",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        120,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/playlistItems",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,contentDetails"
+            },
+            {
+              "name": "playlistId",
+              "value": "={{ $json.uploadsPlaylistId }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "={{ $('Workflow Config').first().json.recentUploadsLimit }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000008",
+      "name": "Fetch Recent Uploads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        120,
+        360
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst videoIds = items\n  .map((item) => item.contentDetails?.videoId)\n  .filter(Boolean)\n  .slice(0, 50);\n\nif (videoIds.length === 0) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      videoIds: videoIds.join(','),\n      videoCountFound: videoIds.length\n    }\n  }\n];"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000009",
+      "name": "Build Video ID List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.videoIds }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000010",
+      "name": "Fetch Video Metadata & Stats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        360
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ids",
+              "value": "channel==MINE"
+            },
+            {
+              "name": "startDate",
+              "value": "={{ $('Workflow Config').first().json.date28dAgo }}"
+            },
+            {
+              "name": "endDate",
+              "value": "={{ $('Workflow Config').first().json.today }}"
+            },
+            {
+              "name": "metrics",
+              "value": "views,estimatedMinutesWatched"
+            },
+            {
+              "name": "dimensions",
+              "value": "insightTrafficSourceType"
+            },
+            {
+              "name": "sort",
+              "value": "-views"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000024",
+      "name": "Fetch 28d Traffic Sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        180
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ids",
+              "value": "channel==MINE"
+            },
+            {
+              "name": "startDate",
+              "value": "={{ $('Workflow Config').first().json.date28dAgo }}"
+            },
+            {
+              "name": "endDate",
+              "value": "={{ $('Workflow Config').first().json.today }}"
+            },
+            {
+              "name": "metrics",
+              "value": "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost"
+            },
+            {
+              "name": "dimensions",
+              "value": "video"
+            },
+            {
+              "name": "sort",
+              "value": "-views"
+            },
+            {
+              "name": "maxResults",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000011",
+      "name": "Fetch 28d Per-Video Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        360
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Workflow Config').first().json;\nconst progress = $('Compute Monetization Progress').first().json;\nconst videoMetaRes = $('Fetch Video Metadata & Stats').first().json;\nconst analyticsRes = $input.first().json;\nlet trafficSummary = 'Traffic source breakdown unavailable';\ntry {\n  const tsRows = $('Fetch 28d Traffic Sources').first()?.json?.rows || [];\n  if (tsRows.length > 0) {\n    trafficSummary = tsRows.slice(0, 6).map((r) => `${r[0]}: ${r[1]} views (${Math.round((Number(r[2] || 0) / 60) * 10) / 10}h)`).join(' | ');\n  }\n} catch (e) {}\n\nconst videos = videoMetaRes.items || [];\nif (videos.length === 0) {\n  return [];\n}\n\n// Map 28-day YouTube Analytics rows by videoId\n// columns: [video, views, estimatedMinutesWatched, averageViewDuration, averageViewPercentage, subscribersGained, subscribersLost]\nconst analyticsMap = {};\nfor (const r of (analyticsRes.rows || [])) {\n  analyticsMap[r[0]] = {\n    views28d: Number(r[1] || 0),\n    watchMinutes28d: Number(r[2] || 0),\n    avgViewDurationSec: Number(r[3] || 0),\n    avgViewPercentage: Math.round(Number(r[4] || 0) * 10) / 10,\n    subscribersGained28d: Number(r[5] || 0),\n    subscribersLost28d: Number(r[6] || 0)\n  };\n}\n\nconst merged = videos.map((v) => {\n  const a = analyticsMap[v.id] || {\n    views28d: 0,\n    watchMinutes28d: 0,\n    avgViewDurationSec: 0,\n    avgViewPercentage: 0,\n    subscribersGained28d: 0,\n    subscribersLost28d: 0\n  };\n  const snippet = v.snippet || {};\n  const stats = v.statistics || {};\n  const tags = Array.isArray(snippet.tags) ? snippet.tags : [];\n  const description = snippet.description || '';\n  const title = snippet.title || '';\n  const viewsTotal = Number(stats.viewCount || 0);\n  const subConversionPer1k = a.views28d > 0 ? Math.round((a.subscribersGained28d / a.views28d) * 10000) / 10 : 0;\n\n  return {\n    videoId: v.id,\n    publishedAt: snippet.publishedAt || '',\n    categoryId: snippet.categoryId || '22',\n    currentTitle: title,\n    currentDescription: description,\n    currentTags: tags,\n    durationIso: v.contentDetails?.duration || '',\n    viewsTotal,\n    likesTotal: Number(stats.likeCount || 0),\n    commentsTotal: Number(stats.commentCount || 0),\n    ...a,\n    subConversionPer1k\n  };\n});\n\nconst avgViews28d = Math.round(merged.reduce((s, x) => s + x.views28d, 0) / merged.length);\nconst nonZeroRet = merged.filter((x) => x.avgViewPercentage > 0);\nconst avgRetentionPct = nonZeroRet.length > 0\n  ? Math.round((nonZeroRet.reduce((s, x) => s + x.avgViewPercentage, 0) / nonZeroRet.length) * 10) / 10\n  : 35;\n\n// Score each video on optimization opportunity (higher score = bigger growth upside)\nconst scored = merged.map((v) => {\n  let score = 0;\n  const reasons = [];\n\n  // 1. Good retention but low reach => packaging/CTR bottleneck (best ROI!)\n  if (v.avgViewPercentage >= avgRetentionPct && v.views28d < avgViews28d) {\n    score += 40;\n    reasons.push(`Strong retention (${v.avgViewPercentage}% vs ${avgRetentionPct}% avg) but low views (${v.views28d} vs ${avgViews28d} avg) -> Title/Thumbnail CTR opportunity`);\n  }\n  // 2. Views below channel average\n  if (v.views28d < avgViews28d * 0.75) {\n    score += 20;\n    reasons.push('28-day views below 75% of channel average');\n  }\n  // 3. Low subscriber conversion\n  if (v.views28d >= 50 && v.subConversionPer1k < 3) {\n    score += 20;\n    reasons.push(`Low subscriber conversion (${v.subConversionPer1k} subs per 1k views)`);\n  }\n  // 4. Metadata hygiene gaps\n  if (v.currentTags.length < 5) {\n    score += 10;\n    reasons.push(`Only ${v.currentTags.length} tags configured`);\n  }\n  if (v.currentDescription.trim().length < 180) {\n    score += 10;\n    reasons.push('Description is too short for YouTube search SEO');\n  }\n  if (v.currentTitle.length > 72 || v.currentTitle.length < 25) {\n    score += 10;\n    reasons.push(`Title length (${v.currentTitle.length} chars) outside ideal 35-65 char range`);\n  }\n\n  return {\n    ...v,\n    opportunityScore: score,\n    opportunityReason: reasons.length > 0 ? reasons.join(' | ') : 'Routine SEO refresh candidate',\n    channelAvgViews28d: avgViews28d,\n    channelAvgRetentionPct: avgRetentionPct,\n    channelTitle: progress.channelTitle,\n    subscriberCount: progress.subscriberCount,\n    subsRemaining: progress.subsRemaining,\n    watchHours365d: progress.watchHours365d,\n    watchHoursRemaining: progress.watchHoursRemaining,\n    trafficSourceMix28d: trafficSummary,\n    channelNicheHint: cfg.channelNicheHint,\n    autoApplySeo: cfg.autoApplySeo\n  };\n});\n\nscored.sort((a, b) => b.opportunityScore - a.opportunityScore);\nconst selected = scored.slice(0, cfg.maxVideosToAudit);\n\nreturn selected.map((item) => ({\n  json: item\n}));"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000012",
+      "name": "Score & Select Opportunity Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Audit this YouTube video and produce an organic SEO, CTR, watch-time, and subscriber-conversion optimization plan strictly compliant with live YouTube policies and algorithm signals.\n\n### LIVE YOUTUBE POLICY & ALGORITHM CONTEXT\n{{ $('Parse Live Policy & Algorithm Rules').first().json.livePolicyDigest }}\n\n### CHANNEL MONETIZATION STATUS\n- Channel: {{ $json.channelTitle }} (Niche: {{ $json.channelNicheHint }})\n- Subscribers: {{ $json.subscriberCount }} / 1,000 ({{ $json.subsRemaining }} remaining)\n- 365-Day Watch Hours: {{ $json.watchHours365d }} / 4,000 ({{ $json.watchHoursRemaining }} remaining)\n- Channel 28d Avg Views/Video: {{ $json.channelAvgViews28d }}\n- Channel Avg Retention: {{ $json.channelAvgRetentionPct }}%\n- 28d Algorithm Traffic Sources: {{ $json.trafficSourceMix28d }}\n\n### VIDEO PERFORMANCE & METADATA\n- Video ID: {{ $json.videoId }}\n- Published At: {{ $json.publishedAt }}\n- Duration (ISO): {{ $json.durationIso }}\n- 28d Views: {{ $json.views28d }} (Total Views: {{ $json.viewsTotal }})\n- 28d Watch Minutes: {{ $json.watchMinutes28d }}\n- Avg View Percentage: {{ $json.avgViewPercentage }}%\n- 28d Subscribers Gained: {{ $json.subscribersGained28d }} ({{ $json.subConversionPer1k }} per 1k views)\n- Opportunity Score: {{ $json.opportunityScore }}/110\n- Detected Bottleneck(s): {{ $json.opportunityReason }}\n- Current Title: {{ $json.currentTitle }}\n- Current Tags: {{ $json.currentTags.join(', ') || 'None' }}\n- Current Description:\n{{ $json.currentDescription || 'Empty' }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert YouTube Growth, SEO, and Monetization Strategist. Your goal is to help creators reach 1,000 subscribers and 4,000 public watch hours through authentic, policy-compliant packaging, search optimization, and viewer-to-subscriber conversion.\n\nRules:\n1. Never invent false claims or misleading clickbait; keep titles accurate to the video topic while maximizing curiosity and search intent.\n2. Keep optimizedTitle under 68 characters so it does not truncate on mobile.\n3. Front-load the primary keyword and value proposition in the first 150 characters of optimizedDescription, include a natural subscribe CTA and 3 relevant hashtags.\n4. Provide 10-15 high-intent tags (mix of broad and long-tail keywords) in optimizedTags.\n5. Provide a concrete thumbnailConcept (visual focal point + max 4 words of bold overlay text) and an actionable retentionAndSubTip.\n6. Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000013",
+      "name": "YouTube Growth AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1280,
+        360
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000014",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        580
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"priority\": \"HIGH\",\n  \"diagnosis\": \"Strong audience retention above channel average, but generic title and weak search keywords limit impressions and CTR.\",\n  \"optimizedTitle\": \"How I Fixed This Error in 5 Minutes (Full Guide)\",\n  \"titleABTestVariants\": [\n    \"Stop Making This Mistake — Quick Fix Tutorial\",\n    \"The Fastest Way to Solve This Problem in 2026\"\n  ],\n  \"optimizedDescription\": \"Learn step-by-step how to solve this fast without wasting hours. Subscribe for weekly practical tutorials!\\n\\nIn this video you will learn:\\n- Root cause breakdown\\n- Exact fix walkthrough\\n\\n#tutorial #youtube #guide\",\n  \"optimizedTags\": [\n    \"how to fix\",\n    \"step by step tutorial\",\n    \"beginner guide\"\n  ],\n  \"thumbnailConcept\": \"Close-up reaction + red arrow pointing to fixed result; bold yellow text: '5 MIN FIX'\",\n  \"retentionAndSubTip\": \"Add an end-screen card to your highest-converting playlist at the last 20 seconds and ask viewers a specific comment question.\"\n}"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000015",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1420,
+        580
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const agentItems = $input.all();\nconst sourceItems = $('Score & Select Opportunity Videos').all();\nconst auditedAt = new Date().toISOString();\n\nreturn agentItems.map((item, idx) => {\n  const src = sourceItems[idx]?.json || {};\n  const out = item.json.output || item.json || {};\n  const tagsArr = Array.isArray(out.optimizedTags) ? out.optimizedTags : [];\n  const abVariants = Array.isArray(out.titleABTestVariants) ? out.titleABTestVariants : [];\n\n  return {\n    json: {\n      auditedAt,\n      videoId: src.videoId || '',\n      videoUrl: src.videoId ? `https://www.youtube.com/watch?v=${src.videoId}` : '',\n      categoryId: src.categoryId || '22',\n      currentTitle: src.currentTitle || '',\n      views28d: src.views28d ?? 0,\n      avgViewPercentage: src.avgViewPercentage ?? 0,\n      subscribersGained28d: src.subscribersGained28d ?? 0,\n      opportunityScore: src.opportunityScore ?? 0,\n      priority: out.priority || 'MEDIUM',\n      diagnosis: out.diagnosis || src.opportunityReason || '',\n      optimizedTitle: out.optimizedTitle || src.currentTitle || '',\n      titleABTestVariants: abVariants.join(' | '),\n      optimizedDescription: out.optimizedDescription || src.currentDescription || '',\n      optimizedTagsCsv: tagsArr.join(', '),\n      optimizedTagsArray: tagsArr,\n      thumbnailConcept: out.thumbnailConcept || '',\n      retentionAndSubTip: out.retentionAndSubTip || '',\n      status: src.autoApplySeo ? 'APPLIED_AUTO' : 'PENDING_REVIEW',\n      autoApplySeo: Boolean(src.autoApplySeo)\n    }\n  };\n});"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000016",
+      "name": "Format Optimization Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic YouTube Policy, Spam & API Hard-Limit Guardrail\nconst items = $input.all();\nconst bannedPatterns = [\n  /\\bsub\\s*4\\s*sub\\b/i,\n  /\\bfree\\s+subscribers?\\b/i,\n  /\\bbuy\\s+(views|subscribers|watch\\s*hours)\\b/i,\n  /\\bwatch\\s*4\\s*watch\\b/i,\n  /\\bguaranteed\\s+monetization\\b/i,\n  /\\bbot\\s+(views|traffic|subs)\\b/i\n];\n\nreturn items.map((item) => {\n  const d = { ...item.json };\n  const notes = [];\n\n  // 1. Enforce YouTube title <= 100 chars\n  let title = String(d.optimizedTitle || '').trim();\n  if (title.length > 100) {\n    title = title.slice(0, 97).trim() + '...';\n    notes.push('Title trimmed to <=100 chars YouTube API limit');\n  }\n\n  // 2. Enforce max 5 hashtags in description (>15 causes YouTube to ignore all & flag spam)\n  let desc = String(d.optimizedDescription || '').trim();\n  const hashtags = desc.match(/#[A-Za-z0-9_]+/g) || [];\n  if (hashtags.length > 5) {\n    let kept = 0;\n    desc = desc.replace(/#[A-Za-z0-9_]+/g, (tag) => {\n      kept += 1;\n      return kept <= 5 ? tag : '';\n    }).replace(/ +/g, ' ').trim();\n    notes.push(`Hashtags capped to 5 (was ${hashtags.length})`);\n  }\n  if (desc.length > 4900) {\n    desc = desc.slice(0, 4900).trim();\n    notes.push('Description trimmed to <=4900 chars');\n  }\n\n  // 3. Enforce YouTube 500-char total tag limit & deduplicate\n  const rawTags = Array.isArray(d.optimizedTagsArray) ? d.optimizedTagsArray : [];\n  const seen = new Set();\n  const cleanTags = [];\n  let tagChars = 0;\n  for (const t of rawTags) {\n    const clean = String(t || '').trim();\n    const key = clean.toLowerCase();\n    if (!clean || seen.has(key)) continue;\n    if (tagChars + clean.length + 2 > 480) break;\n    seen.add(key);\n    cleanTags.push(clean);\n    tagChars += clean.length + 2;\n  }\n\n  // 4. Scan for forbidden spam / fake engagement language\n  const combined = `${title}\\n${desc}\\n${cleanTags.join(' ')}`;\n  const flagged = bannedPatterns.some((rx) => rx.test(combined));\n  if (flagged) {\n    notes.push('BLOCKED: Detected prohibited fake-engagement or spam phrasing');\n  }\n\n  return {\n    json: {\n      ...d,\n      optimizedTitle: title,\n      optimizedDescription: desc,\n      optimizedTagsArray: cleanTags,\n      optimizedTagsCsv: cleanTags.join(', '),\n      policyComplianceStatus: flagged ? 'BLOCKED_REVIEW_REQUIRED' : 'COMPLIANT',\n      policyComplianceNotes: notes.length > 0 ? notes.join(' | ') : 'Passed YouTube YPP, spam & metadata limits',\n      status: flagged ? 'POLICY_FLAGGED' : d.status\n    }\n  };\n});"
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000023",
+      "name": "YouTube Policy Compliance Guardrail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Video_SEO_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "auditedAt": "={{ $json.auditedAt }}",
+            "videoId": "={{ $json.videoId }}",
+            "videoUrl": "={{ $json.videoUrl }}",
+            "currentTitle": "={{ $json.currentTitle }}",
+            "views28d": "={{ $json.views28d }}",
+            "avgViewPercentage": "={{ $json.avgViewPercentage }}",
+            "subscribersGained28d": "={{ $json.subscribersGained28d }}",
+            "opportunityScore": "={{ $json.opportunityScore }}",
+            "priority": "={{ $json.priority }}",
+            "diagnosis": "={{ $json.diagnosis }}",
+            "optimizedTitle": "={{ $json.optimizedTitle }}",
+            "titleABTestVariants": "={{ $json.titleABTestVariants }}",
+            "optimizedDescription": "={{ $json.optimizedDescription }}",
+            "optimizedTagsCsv": "={{ $json.optimizedTagsCsv }}",
+            "thumbnailConcept": "={{ $json.thumbnailConcept }}",
+            "retentionAndSubTip": "={{ $json.retentionAndSubTip }}",
+            "policyComplianceStatus": "={{ $json.policyComplianceStatus }}",
+            "policyComplianceNotes": "={{ $json.policyComplianceNotes }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000017",
+      "name": "Save Suggestions to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1820,
+        360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-2222-4000-8000-000000000001",
+              "leftValue": "={{ $('YouTube Policy Compliance Guardrail').item.json.autoApplySeo }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "b1c2d3e4-2222-4000-8000-000000000002",
+              "leftValue": "={{ $('YouTube Policy Compliance Guardrail').item.json.policyComplianceStatus }}",
+              "rightValue": "COMPLIANT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000018",
+      "name": "Auto-Apply SEO Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('YouTube Policy Compliance Guardrail').item.json.videoId, snippet: { title: $('YouTube Policy Compliance Guardrail').item.json.optimizedTitle, description: $('YouTube Policy Compliance Guardrail').item.json.optimizedDescription, tags: $('YouTube Policy Compliance Guardrail').item.json.optimizedTagsArray, categoryId: $('YouTube Policy Compliance Guardrail').item.json.categoryId } }) }}",
+        "options": {}
+      },
+      "id": "a01b2c3d-1111-4000-8000-000000000019",
+      "name": "Update YouTube Video Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        280
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Audit Schedule": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live YPP Policy Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Live YPP Policy Page": {
+      "main": [
+        [
+          {
+            "node": "Fetch YouTube Official Blog RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch YouTube Official Blog RSS": {
+      "main": [
+        [
+          {
+            "node": "Parse Live Policy & Algorithm Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Live Policy & Algorithm Rules": {
+      "main": [
+        [
+          {
+            "node": "Fetch Channel Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Channel Details": {
+      "main": [
+        [
+          {
+            "node": "Fetch 365d Monetization Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 365d Monetization Analytics": {
+      "main": [
+        [
+          {
+            "node": "Compute Monetization Progress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Monetization Progress": {
+      "main": [
+        [
+          {
+            "node": "Log Monetization Snapshot",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Recent Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Recent Uploads": {
+      "main": [
+        [
+          {
+            "node": "Build Video ID List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Video ID List": {
+      "main": [
+        [
+          {
+            "node": "Fetch Video Metadata & Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Video Metadata & Stats": {
+      "main": [
+        [
+          {
+            "node": "Fetch 28d Traffic Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 28d Traffic Sources": {
+      "main": [
+        [
+          {
+            "node": "Fetch 28d Per-Video Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 28d Per-Video Analytics": {
+      "main": [
+        [
+          {
+            "node": "Score & Select Opportunity Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score & Select Opportunity Videos": {
+      "main": [
+        [
+          {
+            "node": "YouTube Growth AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "YouTube Growth AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "YouTube Growth AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Growth AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Optimization Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Optimization Record": {
+      "main": [
+        [
+          {
+            "node": "YouTube Policy Compliance Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Policy Compliance Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Save Suggestions to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Suggestions to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Auto-Apply SEO Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Apply SEO Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Update YouTube Video Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

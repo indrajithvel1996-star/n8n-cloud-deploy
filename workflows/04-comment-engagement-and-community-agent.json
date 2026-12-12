@@ -1,0 +1,477 @@
+{
+  "name": "YouTube Comment Engagement, Question Miner & Subscriber Converter (Gemini AI)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000001",
+      "name": "4-Hour Engagement Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1100,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1100,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// COMMENT ENGAGEMENT CONFIGURATION\n// ============================================================================\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst MAX_COMMENTS_TO_PROCESS = 10;\nconst AUTO_REPLY_COMMENTS = false; // Keep false for human review, or true for auto-reply after Policy Guardrail\nconst CHANNEL_TONE_HINT = 'Friendly, helpful, authentic creator tone (Tamil/English mix or English)';\n\nreturn [\n  {\n    json: {\n      googleSheetId: GOOGLE_SHEET_ID,\n      maxCommentsToProcess: MAX_COMMENTS_TO_PROCESS,\n      autoReplyComments: AUTO_REPLY_COMMENTS,\n      channelToneHint: CHANNEL_TONE_HINT,\n      runAt: new Date().toISOString()\n    }\n  }\n];"
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000003",
+      "name": "Engagement Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -840,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "mine",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000004",
+      "name": "Fetch My Channel ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -600,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/commentThreads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "allThreadsRelatedToChannelId",
+              "value": "={{ $json.items[0].id }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "30"
+            },
+            {
+              "name": "order",
+              "value": "time"
+            },
+            {
+              "name": "textFormat",
+              "value": "plainText"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000005",
+      "name": "Fetch Recent Channel Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -360,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Engagement Config').first().json;\nconst chTitle = $('Fetch My Channel ID').first().json.items?.[0]?.snippet?.title || 'Creator';\nconst myChannelId = $('Fetch My Channel ID').first().json.items?.[0]?.id || '';\nconst threads = $input.first().json.items || [];\n\n// Filter to unanswered comments not authored by channel owner and without spam URLs\nconst urlRx = /(https?:\\/\\/|www\\.|t\\.me\\/|bit\\.ly)/i;\nconst unanswered = threads\n  .filter((t) => {\n    const top = t.snippet?.topLevelComment?.snippet || {};\n    const replyCount = Number(t.snippet?.totalReplyCount || 0);\n    const authorId = top.authorChannelId?.value || '';\n    const text = String(top.textDisplay || '').trim();\n    return replyCount === 0 && authorId !== myChannelId && text.length >= 3 && !urlRx.test(text);\n  })\n  .slice(0, cfg.maxCommentsToProcess);\n\nif (unanswered.length === 0) {\n  return [];\n}\n\nreturn unanswered.map((t) => {\n  const top = t.snippet.topLevelComment;\n  const s = top.snippet;\n  return {\n    json: {\n      threadId: t.id,\n      parentCommentId: top.id,\n      videoId: s.videoId || '',\n      authorName: s.authorDisplayName || 'Viewer',\n      commentText: s.textDisplay || '',\n      publishedAt: s.publishedAt || '',\n      channelTitle: chTitle,\n      channelToneHint: cfg.channelToneHint,\n      autoReplyComments: cfg.autoReplyComments\n    }\n  };\n});"
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000006",
+      "name": "Filter Unanswered Safe Comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -120,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Draft an authentic, human-sounding reply to this YouTube viewer comment to build loyalty, spark conversation (algorithm engagement signal), and optionally mine a next video idea.\n\n- Channel: {{ $json.channelTitle }}\n- Tone: {{ $json.channelToneHint }}\n- Video ID: {{ $json.videoId }}\n- Viewer Name: {{ $json.authorName }}\n- Viewer Comment: {{ $json.commentText }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a YouTube Community Manager helping a creator engage viewers authentically. YouTube's algorithm rewards active comment conversations, and helpful replies convert casual viewers into subscribers.\n\nRules:\n1. Never sound robotic or repetitive; match the viewer's language (if Tamil, reply in friendly Tamil or Tanglish; if English, reply in English).\n2. Never drop spam links or beg 'sub4sub'. Keep replies warm, 1-3 sentences max, and ask a natural follow-up question when appropriate.\n3. If the viewer asks a question or requests a topic, capture it in minedVideoIdea so the creator can make a future video.\n4. Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000007",
+      "name": "Comment Reply & Topic Miner Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        140,
+        270
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.55
+        }
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000008",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        60,
+        490
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"sentiment\": \"QUESTION\",\n  \"suggestedReply\": \"Thanks for watching! Great question—you can adjust that setting in the second step. Which part are you trying to set up next?\",\n  \"minedVideoIdea\": \"Step-by-step troubleshooting guide for beginners\",\n  \"shouldAutoReply\": true\n}"
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000009",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        280,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const agentItems = $input.all();\nconst srcItems = $('Filter Unanswered Safe Comments').all();\nconst bannedRx = /(\\bsub\\s*4\\s*sub\\b|\\bfree\\s+subscribers\\b|https?:\\/\\/|www\\.)/i;\n\nreturn agentItems.map((item, idx) => {\n  const src = srcItems[idx]?.json || {};\n  const out = item.json.output || item.json || {};\n  const reply = String(out.suggestedReply || '').trim().slice(0, 500);\n  const safe = reply.length > 0 && !bannedRx.test(reply);\n\n  return {\n    json: {\n      processedAt: new Date().toISOString(),\n      videoId: src.videoId || '',\n      parentCommentId: src.parentCommentId || '',\n      authorName: src.authorName || '',\n      commentText: src.commentText || '',\n      sentiment: out.sentiment || 'POSITIVE',\n      suggestedReply: reply,\n      minedVideoIdea: out.minedVideoIdea || '',\n      policyComplianceStatus: safe ? 'COMPLIANT' : 'BLOCKED_REVIEW_REQUIRED',\n      allowAutoReply: Boolean(src.autoReplyComments && out.shouldAutoReply && safe),\n      status: (src.autoReplyComments && out.shouldAutoReply && safe) ? 'REPLIED_AUTO' : 'PENDING_REVIEW'\n    }\n  };\n});"
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000010",
+      "name": "Policy Guardrail & Format Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Engagement Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Comment_Engagement_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "processedAt": "={{ $json.processedAt }}",
+            "videoId": "={{ $json.videoId }}",
+            "parentCommentId": "={{ $json.parentCommentId }}",
+            "authorName": "={{ $json.authorName }}",
+            "commentText": "={{ $json.commentText }}",
+            "sentiment": "={{ $json.sentiment }}",
+            "suggestedReply": "={{ $json.suggestedReply }}",
+            "minedVideoIdea": "={{ $json.minedVideoIdea }}",
+            "policyComplianceStatus": "={{ $json.policyComplianceStatus }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000011",
+      "name": "Log Comment & Mined Ideas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        680,
+        270
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1e2f3a4-4444-4000-8000-000000000001",
+              "leftValue": "={{ $('Policy Guardrail & Format Reply').item.json.allowAutoReply }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000012",
+      "name": "Auto-Reply Enabled & Safe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/youtube/v3/comments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ snippet: { parentId: $('Policy Guardrail & Format Reply').item.json.parentCommentId, textOriginal: $('Policy Guardrail & Format Reply').item.json.suggestedReply } }) }}",
+        "options": {}
+      },
+      "id": "d01b2c3d-1111-4000-8000-000000000013",
+      "name": "Post Reply to YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        190
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "4-Hour Engagement Schedule": {
+      "main": [
+        [
+          {
+            "node": "Engagement Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Engagement Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Engagement Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch My Channel ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch My Channel ID": {
+      "main": [
+        [
+          {
+            "node": "Fetch Recent Channel Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Recent Channel Comments": {
+      "main": [
+        [
+          {
+            "node": "Filter Unanswered Safe Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Unanswered Safe Comments": {
+      "main": [
+        [
+          {
+            "node": "Comment Reply & Topic Miner Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Comment Reply & Topic Miner Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Comment Reply & Topic Miner Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment Reply & Topic Miner Agent": {
+      "main": [
+        [
+          {
+            "node": "Policy Guardrail & Format Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Policy Guardrail & Format Reply": {
+      "main": [
+        [
+          {
+            "node": "Log Comment & Mined Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Comment & Mined Ideas": {
+      "main": [
+        [
+          {
+            "node": "Auto-Reply Enabled & Safe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Reply Enabled & Safe?": {
+      "main": [
+        [
+          {
+            "node": "Post Reply to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000005",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

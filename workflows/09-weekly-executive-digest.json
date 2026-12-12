@@ -1,0 +1,481 @@
+{
+  "name": "YouTube Weekly Executive Digest (Telegram & Email Summary)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000001",
+      "name": "Sunday Executive Digest Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1360,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "i01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1360,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// WEEKLY EXECUTIVE DIGEST CONFIGURATION\n// ============================================================================\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst TELEGRAM_BOT_TOKEN = '';\nconst TELEGRAM_CHAT_ID = '';\nconst ENABLE_EMAIL_DIGEST = false; // Set true after configuring SMTP credential\nconst FROM_EMAIL = 'your-gmail@gmail.com';\nconst RECIPIENT_EMAIL = 'your-gmail@gmail.com';\n\nreturn [\n  {\n    json: {\n      googleSheetId: GOOGLE_SHEET_ID,\n      hasTelegram: Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID),\n      telegramBotToken: TELEGRAM_BOT_TOKEN,\n      telegramChatId: TELEGRAM_CHAT_ID,\n      enableEmailDigest: ENABLE_EMAIL_DIGEST,\n      fromEmail: FROM_EMAIL,\n      recipientEmail: RECIPIENT_EMAIL,\n      reportDate: new Date().toISOString().slice(0, 10)\n    }\n  }\n];"
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000003",
+      "name": "Digest Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Digest Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Monetization_Tracker",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000004",
+      "name": "Read Monetization Tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -880,
+        270
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Digest Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Video_SEO_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000005",
+      "name": "Read Video SEO Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -640,
+        270
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Digest Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Comment_Engagement_Queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000006",
+      "name": "Read Comment Engagement Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -400,
+        270
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Digest Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Trend_Outlier_Radar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000007",
+      "name": "Read Trend Outlier Radar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -160,
+        270
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Digest Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Error_Logs",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000008",
+      "name": "Read Error Logs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        80,
+        270
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Digest Config').first().json;\n\nconst validRows = (nodeName) => {\n  try {\n    return $(nodeName).all().map((i) => i.json).filter((r) => r && Object.keys(r).length > 1);\n  } catch (e) {\n    return [];\n  }\n};\n\nconst tracker = validRows('Read Monetization Tracker');\nconst seoRows = validRows('Read Video SEO Queue');\nconst commentRows = validRows('Read Comment Engagement Queue');\nconst trendRows = validRows('Read Trend Outlier Radar');\nconst errorRows = validRows('Read Error Logs');\n\nconst latest = tracker[tracker.length - 1] || null;\nconst prev = tracker.length >= 2 ? tracker[tracker.length - 2] : null;\n\nconst subsNow = latest ? Number(latest.subscriberCount || 0) : 0;\nconst subsDelta = (latest && prev) ? (subsNow - Number(prev.subscriberCount || 0)) : 0;\nconst hoursNow = latest ? Number(latest.watchHours365d || 0) : 0;\nconst hoursDelta = (latest && prev) ? Math.round((hoursNow - Number(prev.watchHours365d || 0)) * 10) / 10 : 0;\n\nconst pendingSeo = seoRows.filter((r) => String(r.status || '').toUpperCase() === 'PENDING_REVIEW').length;\nconst approvedSeo = seoRows.filter((r) => String(r.status || '').toUpperCase() === 'APPROVED').length;\nconst appliedSeo = seoRows.filter((r) => String(r.status || '').toUpperCase().includes('APPLIED')).length;\nconst flaggedSeo = seoRows.filter((r) => String(r.status || '').toUpperCase() === 'POLICY_FLAGGED').length;\n\nconst minedIdeas = [...new Set(commentRows.map((r) => String(r.minedVideoIdea || '').trim()).filter(Boolean))].slice(-5);\nconst latestTrend = trendRows[trendRows.length - 1] || null;\nconst recentErrors = errorRows.slice(-3);\n\nconst channelName = latest?.channelTitle || 'Your YouTube Channel';\nconst deltaSign = (n) => (n >= 0 ? `+${n}` : `${n}`);\n\nconst telegramText = [\n  `YouTube Weekly Executive Digest (${cfg.reportDate})`,\n  `Channel: ${channelName}`,\n  ``,\n  `1) Monetization Progress (1K Subs / 4K Hrs)`,\n  latest\n    ? `- Subscribers: ${subsNow} (${deltaSign(subsDelta)} vs last snapshot) | Remaining: ${latest.subsRemaining}\n- 365d Watch Hours: ${hoursNow}h (${deltaSign(hoursDelta)}h) | Remaining: ${latest.watchHoursRemaining}h\n- Est. Days to YPP: ${latest.estimatedDaysToYPP}`\n    : `- No snapshots logged yet (run Workflow 01 first).`,\n  ``,\n  `2) SEO Queue Summary`,\n  `- Pending Review: ${pendingSeo} | Approved: ${approvedSeo} | Applied: ${appliedSeo} | Policy Flagged: ${flaggedSeo}`,\n  ``,\n  `3) Next Video Ideas from Viewer Comments`,\n  minedIdeas.length > 0 ? minedIdeas.map((x) => `- ${x}`).join('\\n') : `- None mined yet`,\n  ``,\n  `4) Top Viral Outlier Topic`,\n  latestTrend ? `- ${latestTrend.originalVideoTitle} (Outlier Ratio: ${latestTrend.topOutlierRatio}x)` : `- No outlier scan logged yet`,\n  ``,\n  `5) System Health (Error_Logs)`,\n  recentErrors.length > 0 ? `- ${errorRows.length} total errors (Latest: ${recentErrors[recentErrors.length - 1].workflowName})` : `- 0 errors! All automations healthy.`\n].join('\\n');\n\nconst emailHtml = `\n<div style=\"font-family: Arial, sans-serif; max-width: 640px; line-height: 1.5; color: #1f2937;\">\n  <h2 style=\"color: #dc2626;\">YouTube Weekly Executive Digest (${cfg.reportDate})</h2>\n  <p><strong>Channel:</strong> ${channelName}</p>\n  <h3>1. Monetization Progress (1,000 Subs / 4,000 Watch Hours)</h3>\n  <ul>\n    <li><strong>Subscribers:</strong> ${subsNow} (${deltaSign(subsDelta)}) &mdash; Remaining: ${latest?.subsRemaining ?? 'N/A'}</li>\n    <li><strong>365d Watch Hours:</strong> ${hoursNow}h (${deltaSign(hoursDelta)}h) &mdash; Remaining: ${latest?.watchHoursRemaining ?? 'N/A'}h</li>\n    <li><strong>Estimated Days to YPP:</strong> ${latest?.estimatedDaysToYPP ?? 'N/A'}</li>\n  </ul>\n  <h3>2. SEO Optimization Queue</h3>\n  <p>Pending Review: <strong>${pendingSeo}</strong> | Approved: <strong>${approvedSeo}</strong> | Applied: <strong>${appliedSeo}</strong> | Policy Flagged: <strong>${flaggedSeo}</strong></p>\n  <h3>3. Viewer-Requested Video Ideas</h3>\n  <ul>${minedIdeas.length ? minedIdeas.map((x) => `<li>${x}</li>`).join('') : '<li>None mined yet</li>'}</ul>\n  <h3>4. Top Viral Outlier Blueprint</h3>\n  <p>${latestTrend ? `<strong>${latestTrend.originalVideoTitle}</strong> (Outlier Ratio: ${latestTrend.topOutlierRatio}x)` : 'No outlier scan logged yet'}</p>\n  <h3>5. Automation Health</h3>\n  <p>${recentErrors.length ? `${errorRows.length} logged errors (latest: ${recentErrors[recentErrors.length - 1].workflowName})` : 'All workflows healthy (0 errors).'}</p>\n</div>`;\n\nreturn [\n  {\n    json: {\n      hasTelegram: cfg.hasTelegram,\n      telegramBotToken: cfg.telegramBotToken,\n      telegramChatId: cfg.telegramChatId,\n      enableEmailDigest: cfg.enableEmailDigest,\n      fromEmail: cfg.fromEmail,\n      recipientEmail: cfg.recipientEmail,\n      emailSubject: `YouTube Weekly Digest: ${channelName} (${cfg.reportDate})`,\n      telegramText,\n      emailHtml\n    }\n  }\n];"
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000009",
+      "name": "Compile Weekly Executive Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        270
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "i1a2b3c4-1111-4000-8000-000000000001",
+              "leftValue": "={{ $json.hasTelegram }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000010",
+      "name": "Telegram Configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $json.telegramBotToken }}/sendMessage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.telegramChatId, text: $json.telegramText }) }}",
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000011",
+      "name": "Send Digest to Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "i1a2b3c4-2222-4000-8000-000000000002",
+              "leftValue": "={{ $json.enableEmailDigest }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000012",
+      "name": "Email Digest Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.recipientEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.emailHtml }}",
+        "options": {}
+      },
+      "id": "i01b2c3d-1111-4000-8000-000000000013",
+      "name": "Send Digest Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        860,
+        340
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "Free Gmail SMTP"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Sunday Executive Digest Schedule": {
+      "main": [
+        [
+          {
+            "node": "Digest Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Digest Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest Config": {
+      "main": [
+        [
+          {
+            "node": "Read Monetization Tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Monetization Tracker": {
+      "main": [
+        [
+          {
+            "node": "Read Video SEO Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Video SEO Queue": {
+      "main": [
+        [
+          {
+            "node": "Read Comment Engagement Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Comment Engagement Queue": {
+      "main": [
+        [
+          {
+            "node": "Read Trend Outlier Radar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Trend Outlier Radar": {
+      "main": [
+        [
+          {
+            "node": "Read Error Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Error Logs": {
+      "main": [
+        [
+          {
+            "node": "Compile Weekly Executive Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Weekly Executive Report": {
+      "main": [
+        [
+          {
+            "node": "Telegram Configured?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Digest Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Configured?": {
+      "main": [
+        [
+          {
+            "node": "Send Digest to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Email Digest Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Send Digest Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000010",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

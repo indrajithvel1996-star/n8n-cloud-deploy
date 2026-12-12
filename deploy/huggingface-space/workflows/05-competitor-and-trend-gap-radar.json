@@ -1,0 +1,466 @@
+{
+  "name": "YouTube Niche Trend & Viral Outlier Radar (Gemini Original Blueprint Generator)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 2,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000001",
+      "name": "Every 2 Days Trend Radar",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1120,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// TREND & OUTLIER RADAR CONFIGURATION\n// ============================================================================\nconst NICHE_SEARCH_QUERY = 'AI automation Tamil tutorial'; // Replace with your niche keywords\nconst REGION_CODE = 'IN';\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst LOOKBACK_DAYS = 14;\n\nconst d = new Date();\nd.setUTCDate(d.getUTCDate() - LOOKBACK_DAYS);\n\nreturn [\n  {\n    json: {\n      nicheSearchQuery: NICHE_SEARCH_QUERY,\n      regionCode: REGION_CODE,\n      googleSheetId: GOOGLE_SHEET_ID,\n      publishedAfterIso: d.toISOString(),\n      runDate: new Date().toISOString().slice(0, 10)\n    }\n  }\n];"
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000003",
+      "name": "Radar Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "type",
+              "value": "video"
+            },
+            {
+              "name": "order",
+              "value": "viewCount"
+            },
+            {
+              "name": "publishedAfter",
+              "value": "={{ $json.publishedAfterIso }}"
+            },
+            {
+              "name": "regionCode",
+              "value": "={{ $json.regionCode }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "15"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.nicheSearchQuery }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000004",
+      "name": "Search Recent Niche Winners",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -640,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst videoIds = [...new Set(items.map((i) => i.id?.videoId).filter(Boolean))];\nconst channelIds = [...new Set(items.map((i) => i.snippet?.channelId).filter(Boolean))];\nif (videoIds.length === 0) return [];\nreturn [\n  {\n    json: {\n      videoIds: videoIds.join(','),\n      channelIds: channelIds.join(',')\n    }\n  }\n];"
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000005",
+      "name": "Collect Outlier IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -420,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.videoIds }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000006",
+      "name": "Fetch Outlier Video Stats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -180,
+        180
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "statistics"
+            },
+            {
+              "name": "id",
+              "value": "={{ $('Collect Outlier IDs').first().json.channelIds }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000007",
+      "name": "Fetch Outlier Channel Subs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        40,
+        180
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Radar Config').first().json;\nconst videos = $('Fetch Outlier Video Stats').first().json.items || [];\nconst channels = $input.first().json.items || [];\n\nconst subsMap = {};\nfor (const c of channels) {\n  subsMap[c.id] = Number(c.statistics?.subscriberCount || 1);\n}\n\nconst ranked = videos.map((v) => {\n  const views = Number(v.statistics?.viewCount || 0);\n  const likes = Number(v.statistics?.likeCount || 0);\n  const comments = Number(v.statistics?.commentCount || 0);\n  const chSubs = Math.max(1, subsMap[v.snippet?.channelId] || 1000);\n  // Outlier Ratio > 1.0 means a video is outperforming the channel's subscriber base!\n  const outlierRatio = Math.round((views / chSubs) * 100) / 100;\n  return {\n    videoId: v.id,\n    url: `https://www.youtube.com/watch?v=${v.id}`,\n    title: v.snippet?.title || '',\n    channelTitle: v.snippet?.channelTitle || '',\n    channelSubs: chSubs,\n    views,\n    likes,\n    comments,\n    outlierRatio,\n    publishedAt: v.snippet?.publishedAt || ''\n  };\n});\n\nranked.sort((a, b) => b.outlierRatio - a.outlierRatio);\n\nreturn [\n  {\n    json: {\n      runDate: cfg.runDate,\n      nicheSearchQuery: cfg.nicheSearchQuery,\n      topOutliers: ranked.slice(0, 6)\n    }\n  }\n];"
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000008",
+      "name": "Compute Viral Outlier Ratios",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze these recent high-outlier YouTube videos in the niche '{{ $json.nicheSearchQuery }}' (ranked by Views-to-Subscriber Ratio) and design 100% ORIGINAL, policy-compliant video blueprints that outperform them with deeper value.\n\n### TOP VIRAL OUTLIERS (LAST 14 DAYS)\n{{ JSON.stringify($json.topOutliers, null, 2) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a YouTube Viral Topic & Retention Architect. Your job is to spot WHY small/medium channels are beating their subscriber count right now, and design 100% ORIGINAL video blueprints for the creator (never copy scripts or reuse clips, which violates YouTube Reused Content YPP rules).\n\nRules:\n1. Identify the winning pattern (topic angle, urgency, curiosity gap, format).\n2. Produce an original, stronger video title (< 68 chars), thumbnail concept, 0-30s hook script, 8-12 min retention outline (with mid-roll pacing), and a 45s Shorts teaser.\n3. Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000009",
+      "name": "Viral Blueprint AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        540,
+        270
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.55
+        }
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000010",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        460,
+        490
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"winningPatternSummary\": \"Viewers are actively searching for beginner-friendly practical walkthroughs with real live demos instead of theory.\",\n  \"originalVideoTitle\": \"Build Your Own AI Automation in 10 Minutes (Full Demo)\",\n  \"thumbnailConcept\": \"Split screen Before/After workflow + bold 3-word text: '10 MIN SETUP'\",\n  \"first30SecHookScript\": \"In the next 10 minutes I will show you the exact step-by-step setup—no paid tools required—and at minute 6 we test it live.\",\n  \"retentionOutline8to12Min\": \"0:00 Hook -> 0:45 Problem -> 2:30 Live Build -> 6:00 Live Test (pattern interrupt) -> 8:30 Common Mistakes -> 10:00 Next Video End Screen\",\n  \"shortsTeaserHook\": \"Stop doing this manually—watch how this 3-step setup runs automatically! Full guide linked below.\",\n  \"seoTagsCsv\": \"ai automation, step by step tutorial, beginner guide\"\n}"
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000011",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Compute Viral Outlier Ratios').first().json;\nconst out = $input.first().json.output || $input.first().json || {};\nconst top = ctx.topOutliers?.[0] || {};\n\nreturn [\n  {\n    json: {\n      runDate: ctx.runDate,\n      nicheSearchQuery: ctx.nicheSearchQuery,\n      topOutlierTitle: top.title || '',\n      topOutlierUrl: top.url || '',\n      topOutlierRatio: top.outlierRatio ?? 0,\n      winningPatternSummary: out.winningPatternSummary || '',\n      originalVideoTitle: out.originalVideoTitle || '',\n      thumbnailConcept: out.thumbnailConcept || '',\n      first30SecHookScript: out.first30SecHookScript || '',\n      retentionOutline8to12Min: out.retentionOutline8to12Min || '',\n      shortsTeaserHook: out.shortsTeaserHook || '',\n      seoTagsCsv: out.seoTagsCsv || ''\n    }\n  }\n];"
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000012",
+      "name": "Format Trend Blueprint",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Radar Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Trend_Outlier_Radar",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "runDate": "={{ $json.runDate }}",
+            "nicheSearchQuery": "={{ $json.nicheSearchQuery }}",
+            "topOutlierTitle": "={{ $json.topOutlierTitle }}",
+            "topOutlierUrl": "={{ $json.topOutlierUrl }}",
+            "topOutlierRatio": "={{ $json.topOutlierRatio }}",
+            "winningPatternSummary": "={{ $json.winningPatternSummary }}",
+            "originalVideoTitle": "={{ $json.originalVideoTitle }}",
+            "thumbnailConcept": "={{ $json.thumbnailConcept }}",
+            "first30SecHookScript": "={{ $json.first30SecHookScript }}",
+            "retentionOutline8to12Min": "={{ $json.retentionOutline8to12Min }}",
+            "shortsTeaserHook": "={{ $json.shortsTeaserHook }}",
+            "seoTagsCsv": "={{ $json.seoTagsCsv }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e01b2c3d-1111-4000-8000-000000000013",
+      "name": "Save Blueprint to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1080,
+        270
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 2 Days Trend Radar": {
+      "main": [
+        [
+          {
+            "node": "Radar Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Radar Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Radar Config": {
+      "main": [
+        [
+          {
+            "node": "Search Recent Niche Winners",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Recent Niche Winners": {
+      "main": [
+        [
+          {
+            "node": "Collect Outlier IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Outlier IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Outlier Video Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Outlier Video Stats": {
+      "main": [
+        [
+          {
+            "node": "Fetch Outlier Channel Subs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Outlier Channel Subs": {
+      "main": [
+        [
+          {
+            "node": "Compute Viral Outlier Ratios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Viral Outlier Ratios": {
+      "main": [
+        [
+          {
+            "node": "Viral Blueprint AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Viral Blueprint AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Viral Blueprint AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Viral Blueprint AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Trend Blueprint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Trend Blueprint": {
+      "main": [
+        [
+          {
+            "node": "Save Blueprint to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000006",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

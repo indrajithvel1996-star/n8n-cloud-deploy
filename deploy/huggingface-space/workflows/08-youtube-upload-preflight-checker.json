@@ -1,0 +1,537 @@
+{
+  "name": "YouTube Upload Pre-Flight Checker (Private & Unlisted Draft Optimizer)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000001",
+      "name": "Every 30 Mins Draft Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1220,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "h01b2c3d-1111-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1220,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// PRE-FLIGHT CHECKER CONFIGURATION\n// Checks newly uploaded PRIVATE or UNLISTED videos BEFORE you publish!\n// ============================================================================\nconst GOOGLE_SHEET_ID = 'YOUR_GOOGLE_SHEET_ID';\nconst AUTO_POLISH_UNLISTED_DRAFTS = false; // Set true to auto-update ONLY private/unlisted drafts\nconst CHANNEL_NICHE_HINT = 'Tamil / Tech & Education';\n\nreturn [\n  {\n    json: {\n      googleSheetId: GOOGLE_SHEET_ID,\n      autoPolishDrafts: AUTO_POLISH_UNLISTED_DRAFTS,\n      channelNicheHint: CHANNEL_NICHE_HINT,\n      checkedAt: new Date().toISOString()\n    }\n  }\n];"
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000003",
+      "name": "Preflight Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -980,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,contentDetails"
+            },
+            {
+              "name": "mine",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000004",
+      "name": "Fetch Channel Uploads Playlist",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -740,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/playlistItems",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "contentDetails"
+            },
+            {
+              "name": "playlistId",
+              "value": "={{ $json.items[0].contentDetails.relatedPlaylists.uploads }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000005",
+      "name": "Fetch Latest 10 Uploads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -500,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst ids = items.map((i) => i.contentDetails?.videoId).filter(Boolean);\nif (ids.length === 0) return [];\nreturn [{ json: { videoIds: ids.join(',') } }];"
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000006",
+      "name": "Collect Recent Video IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet,status,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.videoIds }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000007",
+      "name": "Fetch Video Status & Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -60,
+        270
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Preflight Config').first().json;\nconst videos = $input.first().json.items || [];\n\nconst parseIsoSec = (iso) => {\n  const m = String(iso || '').match(/PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?/);\n  if (!m) return 0;\n  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);\n};\n\n// Filter to unpublished drafts (private or unlisted)\nconst drafts = videos.filter((v) => {\n  const priv = v.status?.privacyStatus || '';\n  return priv === 'private' || priv === 'unlisted';\n});\n\nif (drafts.length === 0) {\n  return [];\n}\n\nreturn drafts.map((v) => {\n  const s = v.snippet || {};\n  const title = s.title || '';\n  const desc = s.description || '';\n  const tags = Array.isArray(s.tags) ? s.tags : [];\n  const durationSec = parseIsoSec(v.contentDetails?.duration);\n  const isShort = durationSec > 0 && durationSec <= 62;\n  const isMidRollEligible = durationSec >= 480;\n  const hasChapters = /\\b\\d{1,2}:\\d{2}\\b/.test(desc);\n  const issues = [];\n\n  if (title.length < 25 || title.length > 70) issues.push(`Title length ${title.length} chars (aim for 35-68)`);\n  if (desc.trim().length < 200) issues.push('Description < 200 chars (weak search indexing)');\n  if (tags.length < 5) issues.push(`Only ${tags.length} tags`);\n  if (!isShort && !hasChapters) issues.push('Missing video chapters (0:00 timestamps boost search & retention)');\n  if (!v.status?.madeForKids === false) issues.push('Confirm Made For Kids setting');\n\n  return {\n    json: {\n      checkedAt: cfg.checkedAt,\n      videoId: v.id,\n      privacyStatus: v.status?.privacyStatus,\n      categoryId: s.categoryId || '22',\n      format: isShort ? 'SHORT' : (isMidRollEligible ? 'LONG_FORM_MIDROLL_READY' : 'LONG_FORM'),\n      durationSec,\n      currentTitle: title,\n      currentDescription: desc,\n      currentTags: tags,\n      hasChapters,\n      detectedIssues: issues.length > 0 ? issues.join(' | ') : 'All structural checks passed',\n      channelNicheHint: cfg.channelNicheHint,\n      autoPolishDrafts: cfg.autoPolishDrafts\n    }\n  };\n});"
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000008",
+      "name": "Filter & Audit Draft Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Run a Pre-Publish YouTube Launch Readiness Optimization on this PRIVATE/UNLISTED draft video BEFORE it goes public.\n\n- Niche: {{ $json.channelNicheHint }}\n- Format: {{ $json.format }} ({{ $json.durationSec }}s)\n- Privacy Status: {{ $json.privacyStatus }}\n- Detected Pre-Flight Gaps: {{ $json.detectedIssues }}\n- Current Title: {{ $json.currentTitle }}\n- Current Tags: {{ $json.currentTags.join(', ') || 'None' }}\n- Current Description:\n{{ $json.currentDescription || 'Empty' }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a YouTube Launch & Pre-Flight Optimization Specialist. Prepare unpublished draft videos so they trigger maximum initial Browse/Search momentum the moment the creator switches them to Public, while remaining 100% compliant with YouTube YPP, Spam, and Ad-Friendly guidelines.\n\nRules:\n1. Provide a crisp launchTitle (< 68 chars, accurate & high CTR).\n2. Provide launchDescription with a strong first-150-char search hook, placeholder/suggested chapter structure (if long-form), subscribe CTA, and <= 4 hashtags.\n3. Provide 10-15 targeted tags (< 480 chars total).\n4. Provide a ready-to-pin firstCommentCta and publishChecklist (End Screen, Related Video link for Shorts, Mid-roll check if >= 8 min).\n5. Return ONLY valid JSON matching the Structured Output Parser schema."
+        }
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000009",
+      "name": "Pre-Flight Launch AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        440,
+        270
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000010",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        360,
+        490
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"readinessScore\": 85,\n  \"launchTitle\": \"Build Free YouTube AI Automation in 10 Mins\",\n  \"launchDescription\": \"Learn how to set up free YouTube AI automation step by step. Subscribe for weekly tutorials!\\n\\n0:00 Intro\\n1:30 Setup\\n5:00 Live Test\\n\\n#youtube #automation #tutorial\",\n  \"launchTags\": [\n    \"youtube automation\",\n    \"n8n tutorial\",\n    \"beginner guide\"\n  ],\n  \"firstCommentCta\": \"Which step should I cover in Part 2? Comment below & subscribe!\",\n  \"publishChecklist\": \"1. Upload custom 16:9 thumbnail | 2. Add End Screen linking playlist | 3. Enable mid-roll breaks if >= 8 min\"\n}"
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000011",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        600,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const agentItems = $input.all();\nconst srcItems = $('Filter & Audit Draft Videos').all();\nconst bannedRx = /(\\bsub\\s*4\\s*sub\\b|\\bfree\\s+subscribers?\\b|\\bbuy\\s+(views|subscribers)\\b)/i;\n\nreturn agentItems.map((item, idx) => {\n  const src = srcItems[idx]?.json || {};\n  const out = item.json.output || item.json || {};\n  const rawTags = Array.isArray(out.launchTags) ? out.launchTags : [];\n  const cleanTags = [];\n  let chars = 0;\n  for (const t of rawTags) {\n    const c = String(t || '').trim();\n    if (!c || chars + c.length + 2 > 480) continue;\n    cleanTags.push(c);\n    chars += c.length + 2;\n  }\n  const title = String(out.launchTitle || src.currentTitle).trim().slice(0, 100);\n  const desc = String(out.launchDescription || src.currentDescription).trim().slice(0, 4900);\n  const compliant = !bannedRx.test(`${title}\\n${desc}`);\n\n  return {\n    json: {\n      checkedAt: src.checkedAt,\n      videoId: src.videoId,\n      privacyStatus: src.privacyStatus,\n      categoryId: src.categoryId,\n      format: src.format,\n      readinessScore: out.readinessScore ?? 70,\n      detectedIssues: src.detectedIssues,\n      launchTitle: title,\n      launchDescription: desc,\n      launchTagsCsv: cleanTags.join(', '),\n      launchTagsArray: cleanTags,\n      firstCommentCta: out.firstCommentCta || '',\n      publishChecklist: out.publishChecklist || '',\n      policyComplianceStatus: compliant ? 'COMPLIANT' : 'BLOCKED_REVIEW_REQUIRED',\n      allowAutoPolish: Boolean(src.autoPolishDrafts && compliant),\n      status: (src.autoPolishDrafts && compliant) ? 'POLISHED_DRAFT' : 'READY_FOR_REVIEW'\n    }\n  };\n});"
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000012",
+      "name": "Format & Guardrail Pre-Flight",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Preflight Config').first().json.googleSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Preflight_Checklist",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "checkedAt": "={{ $json.checkedAt }}",
+            "videoId": "={{ $json.videoId }}",
+            "privacyStatus": "={{ $json.privacyStatus }}",
+            "format": "={{ $json.format }}",
+            "readinessScore": "={{ $json.readinessScore }}",
+            "detectedIssues": "={{ $json.detectedIssues }}",
+            "launchTitle": "={{ $json.launchTitle }}",
+            "launchDescription": "={{ $json.launchDescription }}",
+            "launchTagsCsv": "={{ $json.launchTagsCsv }}",
+            "firstCommentCta": "={{ $json.firstCommentCta }}",
+            "publishChecklist": "={{ $json.publishChecklist }}",
+            "policyComplianceStatus": "={{ $json.policyComplianceStatus }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000013",
+      "name": "Save Pre-Flight Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        270
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "h1a2b3c4-2222-4000-8000-000000000001",
+              "leftValue": "={{ $('Format & Guardrail Pre-Flight').item.json.allowAutoPolish }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000014",
+      "name": "Auto-Polish Draft Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Format & Guardrail Pre-Flight').item.json.videoId, snippet: { title: $('Format & Guardrail Pre-Flight').item.json.launchTitle, description: $('Format & Guardrail Pre-Flight').item.json.launchDescription, tags: $('Format & Guardrail Pre-Flight').item.json.launchTagsArray, categoryId: $('Format & Guardrail Pre-Flight').item.json.categoryId } }) }}",
+        "options": {}
+      },
+      "id": "h01b2c3d-1111-4000-8000-000000000015",
+      "name": "Polish Draft Metadata on YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        190
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "id": "YOUR_GOOGLE_OAUTH2_CREDENTIAL_ID",
+          "name": "YouTube & Analytics OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 30 Mins Draft Check": {
+      "main": [
+        [
+          {
+            "node": "Preflight Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Preflight Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preflight Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Channel Uploads Playlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Channel Uploads Playlist": {
+      "main": [
+        [
+          {
+            "node": "Fetch Latest 10 Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Latest 10 Uploads": {
+      "main": [
+        [
+          {
+            "node": "Collect Recent Video IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Recent Video IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Video Status & Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Video Status & Metadata": {
+      "main": [
+        [
+          {
+            "node": "Filter & Audit Draft Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter & Audit Draft Videos": {
+      "main": [
+        [
+          {
+            "node": "Pre-Flight Launch AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Pre-Flight Launch AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Pre-Flight Launch AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-Flight Launch AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format & Guardrail Pre-Flight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format & Guardrail Pre-Flight": {
+      "main": [
+        [
+          {
+            "node": "Save Pre-Flight Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Pre-Flight Report": {
+      "main": [
+        [
+          {
+            "node": "Auto-Polish Draft Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Polish Draft Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Polish Draft Metadata on YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "019a0000-0000-4000-8000-000000000009",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
